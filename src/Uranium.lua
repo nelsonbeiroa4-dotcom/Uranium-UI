@@ -259,6 +259,7 @@ function Uranium:SelectTab(tab)
     end
 end
 
+Uranium.Tab = {}
 Uranium.Grid = {}
 function Uranium.Tab:CreateGrid(options)
     options = options or {}
@@ -340,7 +341,6 @@ function Uranium.Grid:CreateCard(options)
     return card
 end
 
-Uranium.Tab = {}
 function Uranium.Tab:CreateSection(title)
     local T = self.Window.Theme
     local card = new("Frame", { Name = "Section_" .. (title or "Section"),
