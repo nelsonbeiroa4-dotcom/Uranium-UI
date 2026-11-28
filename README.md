@@ -66,7 +66,7 @@ Preferences:CreateInput({
 })
 ```
 
-Run the full dashboard preview from [examples/Basic.lua](examples/Basic.lua). The old one-button snippet is only an outdated minimal test; replace it with the current example to see the Player and Settings tabs plus the extra controls.
+Run the full dashboard preview from [examples/Basic.lua](examples/Basic.lua). It creates a three-card metric row, two visual dashboard panels, and separate Player and Settings tabs. The old one-button snippet is only an outdated minimal test; replace it with the current example to see the Player and Settings tabs plus the extra controls.
 
 ## API
 
@@ -77,7 +77,14 @@ Run the full dashboard preview from [examples/Basic.lua](examples/Basic.lua). Th
 - `Window:Destroy()`
 
 ### Tab
-- `Tab:CreateSection(title)`
+- `Tab:CreateSection(title)` — full-width settings/control section.
+- `Tab:CreateGrid({ Columns, CellHeight, Gap })` — dashboard card grid.
+
+### Grid
+- `Grid:CreateMetricCard({ Title, Value, Trend, Description, Icon })`
+- `Grid:CreateCard({ Title, Icon, Value, Description, Build })` — use `Build(card, theme)` to draw custom Roblox UI inside the card.
+
+The library includes a built-in Lucide Roblox asset catalog for common names such as `layout-dashboard`, `settings`, `user-round`, `chart-line`, `activity`, `search`, and `x`. Custom images can still override the built-in catalog through `options.Icons`.
 
 ### Section
 - `Section:CreateLabel(optionsOrText)`
