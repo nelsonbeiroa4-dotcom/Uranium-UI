@@ -66,7 +66,7 @@ Preferences:CreateInput({
 })
 ```
 
-A complete runnable sample is in [examples/Basic.lua](examples/Basic.lua).
+Run the full dashboard preview from [examples/Basic.lua](examples/Basic.lua). The old one-button snippet is only an outdated minimal test; replace it with the current example to see the Player and Settings tabs plus the extra controls.
 
 ## API
 
