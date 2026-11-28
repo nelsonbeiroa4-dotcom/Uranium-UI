@@ -1,9 +1,3 @@
---[[
-    Uranium UI Library v2.1
-    Aesthetic: Dark Bento Dashboard + Uranium Lime Glow
-    Engine: Roblox Luau (Executor & Studio compatible)
-]]
-
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
