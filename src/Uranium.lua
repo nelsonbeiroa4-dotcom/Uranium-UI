@@ -121,6 +121,9 @@ function Uranium:ApplyTheme(newTheme)
     if newTheme.CardStroke and not newTheme.SidebarStroke then
         self.Theme.SidebarStroke = newTheme.CardStroke
     end
+    if newTheme.CardStroke and not newTheme.ElementStroke then
+        self.Theme.ElementStroke = BlendColor(newTheme.CardStroke, Color3.fromRGB(255, 255, 255), 0.06)
+    end
     if newTheme.CardBg and not newTheme.InputBg then
         self.Theme.InputBg = DarkenColor(newTheme.CardBg, 0.78)
     end
