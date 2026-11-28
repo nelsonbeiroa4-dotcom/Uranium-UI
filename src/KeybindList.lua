@@ -1,6 +1,6 @@
 --[[
     Uranium KeybindList / Active Modules HUD
-    Floating draggable list showing live active modules & keybinds
+    Floating draggable list showing live active modules & keybinds (Blocks game click-through)
 ]]
 
 local UserInputService = game:GetService("UserInputService")
@@ -105,11 +105,16 @@ function KeybindList:Create(config)
         Parent = root,
     })
 
-    local surface = Create("Frame", {
+    -- TextButton sink: absorbe los clics sobre la lista para que no pasen al juego
+    local surface = Create("TextButton", {
         Name = "Surface",
         BackgroundColor3 = lib.Theme.CardBg,
         Size = UDim2.new(1, 0, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
+        Text = "",
+        AutoButtonColor = false,
+        Active = true,
+        Selectable = false,
         ZIndex = 41,
         Parent = root,
     }, {
@@ -136,7 +141,6 @@ function KeybindList:Create(config)
     lib:_BindTheme(surface, "BackgroundColor3", "CardBg")
     lib:_BindTheme(stroke, "Color", "CardStroke")
 
-    -- Top accent strip
     local header = Create("Frame", {
         BackgroundTransparency = 1,
         Size = UDim2.new(1, 0, 0, 20),
@@ -298,7 +302,6 @@ function KeybindList:Create(config)
         countBadge.Text = tostring(activeCount)
     end
 
-    -- Dragging
     local dragging, dragStart, originPos = false, nil, nil
     surface.InputBegan:Connect(function(inp)
         if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
