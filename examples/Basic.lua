@@ -21,7 +21,7 @@ local Overview = Window:CreateTab({ Name = "Overview", Icon = "layout-dashboard"
 local Metrics = Overview:CreateGrid({ Columns = 3, CellHeight = 145, Gap = 12 })
 Metrics:CreateMetricCard({
     Title = "Active features", Value = "12", Trend = "+3 this session",
-    Description = "Features currently enabled", Icon = "zap",
+    Description = "Features currently enabled", Icon = "activity",
 })
 Metrics:CreateMetricCard({
     Title = "Players nearby", Value = "8", Trend = "All systems normal",
