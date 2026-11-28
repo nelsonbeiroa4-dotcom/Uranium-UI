@@ -147,8 +147,8 @@ function Uranium:CreateWindow(options)
     local search = new("TextBox", { Name = "Search", PlaceholderText = "⌕   Search anything",
         PlaceholderColor3 = T.Subtle, Text = "", TextColor3 = T.Text, TextSize = 11,
         Font = Enum.Font.Gotham, ClearTextOnFocus = false, TextXAlignment = Enum.TextXAlignment.Left,
-        BackgroundColor3 = T.Surface, BorderSizePixel = 0, Position = UDim2.new(1, -164, 0, 2),
-        Size = UDim2.fromOffset(122, 36) }, top)
+        BackgroundColor3 = T.Surface, BorderSizePixel = 0, Position = UDim2.new(1, -246, 0, 2),
+        Size = UDim2.fromOffset(204, 36) }, top)
     round(search, 18); outline(search, T.Border, .45); inset(search, 13, 8, 0, 0)
     window.Search = search
     local close = new("TextButton", { Text = "×", TextSize = 18, Font = Enum.Font.Gotham,
