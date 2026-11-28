@@ -1,6 +1,5 @@
--- Uranium UI - Executor example
--- Compatible pattern for executors that support loadstring + game:HttpGet.
--- Paste/run this whole script in your executor (Potassium, Solara, Xeno, etc.).
+-- Uranium UI - executor preview
+-- Paste into Potassium / Solara / Xeno (executor must support loadstring + game:HttpGet).
 
 local Uranium = loadstring(game:HttpGet(
     "https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/main/src/Uranium.lua"
@@ -9,51 +8,69 @@ local Uranium = loadstring(game:HttpGet(
 local Window = Uranium:CreateWindow({
     Brand = "Uranium",
     BrandSubtitle = "SCRIPT INTERFACE",
-    Title = "Dashboard",
+    Title = "Overview",
     Accent = Color3.fromRGB(177, 255, 67),
     Size = UDim2.fromOffset(940, 590),
+    FooterTitle = "Uranium User",
+    FooterSubtitle = "Premium interface",
 })
 
 local Overview = Window:CreateTab({ Name = "Overview", Icon = "layout-dashboard" })
-local Main = Overview:CreateSection("Main")
+local Main = Overview:CreateSection("Welcome")
 
 Main:CreateParagraph({
-    Title = "Welcome back",
-    Content = "Uranium UI loaded successfully. Add your script controls to this section.",
+    Title = "Uranium UI",
+    Content = "A premium interface foundation for your Roblox scripts. Use the controls below to test the library.",
 })
 
 Main:CreateButton({
-    Name = "Test button",
+    Name = "Run test action",
     Callback = function()
         print("Uranium UI is working")
     end,
 })
 
 Main:CreateToggle({
-    Name = "Example toggle",
+    Name = "Enable example feature",
     Default = true,
     Callback = function(value)
-        print("Toggle:", value)
+        print("Feature enabled:", value)
     end,
 })
 
 Main:CreateSlider({
-    Name = "Example slider",
+    Name = "Example intensity",
     Min = 0,
     Max = 100,
-    Default = 35,
+    Default = 42,
     Callback = function(value)
-        print("Slider:", value)
+        print("Intensity:", value)
     end,
 })
 
-local Settings = Window:CreateTab({ Name = "Settings", Icon = "settings" })
-local Preferences = Settings:CreateSection("Preferences")
-
+local Preferences = Overview:CreateSection("Preferences")
 Preferences:CreateInput({
-    Name = "Custom text",
+    Name = "Custom value",
     Placeholder = "Type something...",
     Callback = function(value)
         print("Input:", value)
+    end,
+})
+
+Preferences:CreateLabel({
+    Name = "Status",
+    Text = "●  All systems operational",
+})
+
+local Settings = Window:CreateTab({ Name = "Settings", Icon = "settings" })
+local SettingsSection = Settings:CreateSection("Interface")
+SettingsSection:CreateParagraph({
+    Title = "Appearance",
+    Content = "The accent color and theme can be configured in CreateWindow().",
+})
+SettingsSection:CreateButton({
+    Name = "Close interface",
+    Callback = function()
+        Window:Destroy()
     end,
 })
