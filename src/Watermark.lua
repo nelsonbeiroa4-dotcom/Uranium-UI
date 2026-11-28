@@ -1,6 +1,6 @@
 --[[
     Uranium Watermark Addon
-    Draggable floating status pill synced with Uranium ThemeManager
+    Draggable floating status pill synced with Uranium ThemeManager (Blocks game click-through)
 ]]
 
 local RunService = game:GetService("RunService")
@@ -98,7 +98,6 @@ function Watermark:Create(config)
         return conn
     end
 
-    -- Root container (Shadow strictly behind Surface)
     local root = Create("Frame", {
         Name = "UraniumWatermark",
         BackgroundTransparency = 1,
@@ -127,11 +126,16 @@ function Watermark:Create(config)
         Parent = root,
     })
 
-    local surface = Create("Frame", {
+    -- TextButton sink: absorbe los clics sobre el Watermark para que no pasen al juego
+    local surface = Create("TextButton", {
         Name = "Surface",
         BackgroundColor3 = lib.Theme.CardBg,
         Size = UDim2.new(0, 0, 1, 0),
         AutomaticSize = Enum.AutomaticSize.X,
+        Text = "",
+        AutoButtonColor = false,
+        Active = true,
+        Selectable = false,
         ZIndex = 41,
         Parent = root,
     }, {
@@ -157,7 +161,6 @@ function Watermark:Create(config)
     lib:_BindTheme(surface, "BackgroundColor3", "CardBg")
     lib:_BindTheme(stroke, "Color", "CardStroke")
 
-    -- Accent dot or Roblox image logo
     if config.Logo then
         local logoImg = Create("ImageLabel", {
             BackgroundTransparency = 1,
@@ -221,7 +224,6 @@ function Watermark:Create(config)
     })
     lib:_BindTheme(infoLbl, "TextColor3", "TextSecondary")
 
-    -- Dragging
     local dragging, dragStart, originPos = false, nil, nil
     surface.InputBegan:Connect(function(inp)
         if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
@@ -244,7 +246,6 @@ function Watermark:Create(config)
         end
     end))
 
-    -- Live FPS / Ping updater
     local frameCount = 0
     local elapsed = 0
     Track(RunService.RenderStepped:Connect(function(dt)
