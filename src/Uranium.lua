@@ -1,5 +1,5 @@
 --[[
-    Uranium UI Library
+    Uranium UI Library v2.1
     Aesthetic: Dark Bento Dashboard + Uranium Lime Glow
     Engine: Roblox Luau (Executor & Studio compatible)
 ]]
@@ -7,7 +7,6 @@
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
 local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
@@ -21,7 +20,7 @@ if GlobalEnv.__URANIUM_ACTIVE and type(GlobalEnv.__URANIUM_ACTIVE.Unload) == "fu
 end
 
 local Uranium = {
-    Version = "2.0.0",
+    Version = "2.1.0",
     Flags = {},
     Theme = {
         WindowBg       = Color3.fromRGB(13, 15, 13),
@@ -37,9 +36,9 @@ local Uranium = {
         InputBg        = Color3.fromRGB(17, 19, 17),
         ActiveTabBg    = Color3.fromRGB(246, 248, 246),
         ActiveTabText  = Color3.fromRGB(15, 17, 15),
-        TextPrimary    = Color3.fromRGB(242, 245, 242),
-        TextSecondary  = Color3.fromRGB(156, 162, 156),
-        TextMuted      = Color3.fromRGB(104, 110, 104),
+        TextPrimary    = Color3.fromRGB(244, 247, 244),
+        TextSecondary  = Color3.fromRGB(176, 182, 176),
+        TextMuted      = Color3.fromRGB(132, 138, 132),
         Accent         = Color3.fromRGB(163, 230, 53),
         AccentGlow     = Color3.fromRGB(142, 206, 42),
         AccentDark     = Color3.fromRGB(52, 72, 22),
@@ -55,14 +54,70 @@ local Uranium = {
 }
 
 -- ============================================================================
--- LUCIDE ICONS LOADER
+-- LUCIDE ICONS LOADER (Direct Spritesheet + Fluent Assets Fallback)
 -- ============================================================================
-local IconRegistry = {}
-local IconsLoaded = false
+local LucideDirect = nil
+local DirectAttempted = false
+local FallbackRegistry = {}
+local FallbackAttempted = false
 
-local function LoadLucideIcons()
-    if IconsLoaded then return end
-    IconsLoaded = true
+local IconAliases = {
+    ["radiation"]     = { "atom", "zap", "flame" },
+    ["panel-left"]    = { "sidebar", "columns", "menu" },
+    ["bar-chart-2"]   = { "bar-chart", "activity" },
+    ["more-vertical"] = { "more-horizontal", "ellipsis-vertical" },
+    ["trash-2"]       = { "trash", "x" },
+    ["refresh-cw"]    = { "rotate-cw", "refresh-ccw" },
+    ["alert-triangle"]= { "triangle-alert", "alert-circle" },
+    ["check-circle"]  = { "circle-check", "check" },
+    ["x-circle"]      = { "circle-x", "x" },
+}
+
+local function HttpFetchLua(url)
+    local ok, result = pcall(function()
+        local body = game:HttpGet(url)
+        local fn = loadstring(body)
+        return fn and fn()
+    end)
+    if ok and result then
+        return result
+    end
+    return nil
+end
+
+local function EnsureLucideDirect()
+    if DirectAttempted then return end
+    DirectAttempted = true
+
+    local urls = {
+        "https://raw.githubusercontent.com/deividcomsono/lucide-roblox-direct/main/source.lua",
+        "https://raw.githubusercontent.com/deividcomsono/lucide-roblox-direct/refs/heads/main/source.lua",
+    }
+    for _, url in ipairs(urls) do
+        local mod = HttpFetchLua(url)
+        if type(mod) == "table" and type(mod.GetAsset) == "function" then
+            LucideDirect = mod
+            break
+        end
+    end
+end
+
+local function RegisterIconMap(map)
+    if type(map) ~= "table" then return end
+    for k, v in pairs(map) do
+        if type(k) == "string" and (type(v) == "string" or type(v) == "table") then
+            local lower = string.lower(k)
+            FallbackRegistry[lower] = v
+            local stripped = lower:gsub("^lucide[%-%_:]", "")
+            FallbackRegistry[stripped] = v
+            FallbackRegistry[stripped:gsub("_", "-")] = v
+        end
+    end
+end
+
+local function EnsureFallbackIcons()
+    if FallbackAttempted then return end
+    FallbackAttempted = true
 
     local sources = {
         "https://raw.githubusercontent.com/dawid-scripts/Fluent/master/src/Icons.lua",
@@ -70,19 +125,18 @@ local function LoadLucideIcons()
     }
 
     for _, url in ipairs(sources) do
-        local ok, result = pcall(function()
-            local body = game:HttpGet(url)
-            local fn = loadstring(body)
-            return fn and fn()
-        end)
-
-        if ok and type(result) == "table" then
-            -- Handle both flat maps and nested { Icons = ... } tables
-            local map = result.Icons or result.icons or result
-            if type(map) == "table" then
-                for k, v in pairs(map) do
-                    IconRegistry[string.lower(tostring(k))] = v
-                end
+        local res = HttpFetchLua(url)
+        if type(res) == "table" then
+            if type(res.Assets) == "table" then
+                RegisterIconMap(res.Assets)
+            elseif type(res.Icons) == "table" then
+                RegisterIconMap(res.Icons)
+            elseif type(res.icons) == "table" then
+                RegisterIconMap(res.icons)
+            else
+                RegisterIconMap(res)
+            end
+            if next(FallbackRegistry) ~= nil then
                 break
             end
         end
@@ -94,27 +148,66 @@ local function NormalizeIconName(name)
     local trimmed = name:gsub("^%s+", ""):gsub("%s+$", "")
     if trimmed == "" then return nil end
     if trimmed:find("^rbxassetid://") or trimmed:find("^http") then
-        return trimmed
+        return trimmed, true
     end
-    trimmed = trimmed:gsub("^lucide:", "")
-    return string.lower(trimmed)
+    local lower = string.lower(trimmed):gsub("^lucide[%-%_:]", "")
+    return lower, false
+end
+
+local function LookupSingleIcon(key)
+    -- 1. Modern spritesheet via deividcomsono/lucide-roblox-direct
+    EnsureLucideDirect()
+    if LucideDirect then
+        local ok, asset = pcall(LucideDirect.GetAsset, key)
+        if not ok then
+            ok, asset = pcall(LucideDirect.GetAsset, LucideDirect, key)
+        end
+        if ok and asset then
+            return asset
+        end
+    end
+
+    -- 2. Individual rbxassetid fallback via Fluent / Footagesus
+    EnsureFallbackIcons()
+    return FallbackRegistry[key]
+        or FallbackRegistry[key:gsub("_", "-")]
+        or FallbackRegistry["lucide-" .. key]
 end
 
 function Uranium:GetIcon(name)
-    LoadLucideIcons()
-    local key = NormalizeIconName(name)
+    local key, isRawUrl = NormalizeIconName(name)
     if not key then return nil end
-    if key:find("^rbxassetid://") or key:find("^http") then
-        return key
+    if isRawUrl then return key end
+
+    local found = LookupSingleIcon(key)
+    if found then return found end
+
+    local aliases = IconAliases[key]
+    if aliases then
+        for _, alt in ipairs(aliases) do
+            local altFound = LookupSingleIcon(alt)
+            if altFound then return altFound end
+        end
     end
-    return IconRegistry[key] or IconRegistry[key:gsub("_", "-")]
+    return nil
+end
+
+local function ToVector2(val)
+    if typeof(val) == "Vector2" then
+        return val
+    elseif type(val) == "table" and val[1] and val[2] then
+        return Vector2.new(val[1], val[2])
+    end
+    return Vector2.new(0, 0)
 end
 
 local function ApplyIcon(imageLabel, iconName, color)
-    local data = Uranium:GetIcon(iconName)
+    imageLabel.ScaleType = Enum.ScaleType.Fit
     if color then
         imageLabel.ImageColor3 = color
     end
+
+    local data = Uranium:GetIcon(iconName)
     if type(data) == "string" then
         imageLabel.Image = data
         imageLabel.ImageRectOffset = Vector2.new(0, 0)
@@ -122,15 +215,19 @@ local function ApplyIcon(imageLabel, iconName, color)
         imageLabel.Visible = true
         return true
     elseif type(data) == "table" then
-        local img = data.Image or data.id or data[1]
-        if img then
+        local img = data.Url or data.url or data.Image or data.image or data.Id or data.id or data[1]
+        if type(img) == "number" then
+            img = "rbxassetid://" .. tostring(img)
+        end
+        if type(img) == "string" and img ~= "" then
             imageLabel.Image = img
-            imageLabel.ImageRectOffset = data.ImageRectOffset or data.rectOffset or Vector2.new(0, 0)
-            imageLabel.ImageRectSize = data.ImageRectSize or data.rectSize or Vector2.new(0, 0)
+            imageLabel.ImageRectOffset = ToVector2(data.ImageRectOffset or data.rectOffset)
+            imageLabel.ImageRectSize = ToVector2(data.ImageRectSize or data.rectSize)
             imageLabel.Visible = true
             return true
         end
     end
+
     imageLabel.Image = ""
     imageLabel.Visible = false
     return false
@@ -182,61 +279,65 @@ local function AddStroke(parent, color, thickness, transparency)
     })
 end
 
-local function AddCardGlow(cardFrame, cardStroke, accentColor)
+local function AddCardGlow(cardFrame, cardStroke, cornerRadius, accentColor)
     local glowColor = accentColor or Uranium.Theme.AccentGlow
+    local radius = cornerRadius or 14
 
-    -- Soft top-down Uranium radial/linear wash
+    -- Full-size rounded overlay matching exact card UICorner (no square corners sticking out)
     local glowLayer = Create("Frame", {
         Name = "GlowOverlay",
         BackgroundColor3 = glowColor,
         BackgroundTransparency = 0,
         BorderSizePixel = 0,
-        Size = UDim2.new(1, 0, 0, 145),
-        Position = UDim2.new(0, 0, 0, 0),
+        Size = UDim2.fromScale(1, 1),
+        Position = UDim2.fromScale(0, 0),
         ZIndex = 1,
         Parent = cardFrame,
     }, {
+        Create("UICorner", { CornerRadius = UDim.new(0, radius) }),
         Create("UIGradient", {
             Rotation = 90,
             Color = ColorSequence.new({
                 ColorSequenceKeypoint.new(0, glowColor),
-                ColorSequenceKeypoint.new(0.6, Uranium.Theme.AccentDark),
+                ColorSequenceKeypoint.new(0.42, Uranium.Theme.AccentDark),
                 ColorSequenceKeypoint.new(1, Uranium.Theme.CardBg),
             }),
             Transparency = NumberSequence.new({
-                NumberSequenceKeypoint.new(0, 0.62),
-                NumberSequenceKeypoint.new(0.45, 0.84),
+                NumberSequenceKeypoint.new(0, 0.56),
+                NumberSequenceKeypoint.new(0.36, 0.84),
+                NumberSequenceKeypoint.new(0.75, 1),
                 NumberSequenceKeypoint.new(1, 1),
             }),
         }),
     })
 
-    -- Subtle radial highlight strip at the very top
+    -- Soft top spotlight accent line safely inset from rounded corners
     Create("Frame", {
         Name = "TopHighlight",
         BackgroundColor3 = Uranium.Theme.Accent,
         BorderSizePixel = 0,
-        Size = UDim2.new(0.75, 0, 0, 2),
-        Position = UDim2.new(0.125, 0, 0, 0),
+        Size = UDim2.new(0.66, 0, 0, 2),
+        Position = UDim2.new(0.17, 0, 0, 0),
         ZIndex = 2,
         Parent = glowLayer,
     }, {
+        Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
         Create("UIGradient", {
             Transparency = NumberSequence.new({
                 NumberSequenceKeypoint.new(0, 1),
-                NumberSequenceKeypoint.new(0.5, 0.35),
+                NumberSequenceKeypoint.new(0.5, 0.3),
                 NumberSequenceKeypoint.new(1, 1),
             }),
         }),
     })
 
-    -- Lime-tinted top edge fading into dark border
+    -- Lime-tinted top stroke fading into dark border
     if cardStroke then
         cardStroke.Color = Color3.fromRGB(255, 255, 255)
         Create("UIGradient", {
             Rotation = 90,
             Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, Color3.fromRGB(116, 154, 48)),
+                ColorSequenceKeypoint.new(0, Color3.fromRGB(118, 158, 48)),
                 ColorSequenceKeypoint.new(0.45, Uranium.Theme.CardStroke),
                 ColorSequenceKeypoint.new(1, Uranium.Theme.CardStroke),
             }),
@@ -341,7 +442,7 @@ function Uranium:Notify(config)
     local title = config.Title or "Uranium"
     local content = config.Content or ""
     local duration = config.Duration or 4
-    local nType = config.Type or "Info" -- "Info" | "Success" | "Warning" | "Error"
+    local nType = config.Type or "Info"
 
     local accent = Uranium.Theme.Accent
     local defaultIcon = "sparkles"
@@ -369,14 +470,16 @@ function Uranium:Notify(config)
     AddCorner(toast, 12)
     local stroke = AddStroke(toast, Uranium.Theme.CardStroke, 1, 1)
 
+    -- Rounded left accent pill safely inset from corners
     local accentBar = Create("Frame", {
         BackgroundColor3 = accent,
         BorderSizePixel = 0,
-        Size = UDim2.new(0, 3, 1, 0),
-        Position = UDim2.new(0, 0, 0, 0),
+        Size = UDim2.new(0, 3, 1, -20),
+        Position = UDim2.new(0, 0, 0, 10),
         ZIndex = 103,
         Parent = toast,
     })
+    AddCorner(accentBar, 2)
 
     local inner = Create("Frame", {
         BackgroundTransparency = 1,
@@ -387,7 +490,7 @@ function Uranium:Notify(config)
     }, {
         Create("UIPadding", {
             PaddingTop = UDim.new(0, 12),
-            PaddingBottom = UDim.new(0, 14),
+            PaddingBottom = UDim.new(0, 15),
             PaddingLeft = UDim.new(0, 16),
             PaddingRight = UDim.new(0, 14),
         }),
@@ -413,7 +516,7 @@ function Uranium:Notify(config)
     })
     ApplyIcon(iconImg, config.Icon or defaultIcon, accent)
 
-    local textStack = Create("Frame", {
+    Create("Frame", {
         BackgroundTransparency = 1,
         Position = UDim2.fromOffset(40, 0),
         Size = UDim2.new(1, -40, 0, 0),
@@ -451,20 +554,28 @@ function Uranium:Notify(config)
         }),
     })
 
-    -- Animated bottom duration progress line
-    local progress = Create("Frame", {
-        BackgroundColor3 = accent,
-        BackgroundTransparency = 0.25,
-        BorderSizePixel = 0,
-        Size = UDim2.new(1, 0, 0, 2),
-        Position = UDim2.new(0, 0, 1, -2),
+    -- Inset rounded bottom progress line
+    local progressWrap = Create("Frame", {
+        BackgroundTransparency = 1,
+        Position = UDim2.new(0, 12, 1, -4),
+        Size = UDim2.new(1, -24, 0, 2),
         ZIndex = 104,
         Parent = toast,
     })
 
+    local progress = Create("Frame", {
+        BackgroundColor3 = accent,
+        BackgroundTransparency = 0.25,
+        BorderSizePixel = 0,
+        Size = UDim2.fromScale(1, 1),
+        ZIndex = 104,
+        Parent = progressWrap,
+    })
+    AddCorner(progress, 2)
+
     Tween(toast, 0.22, { BackgroundTransparency = 0 })
     Tween(stroke, 0.22, { Transparency = 0 })
-    Tween(progress, duration, { Size = UDim2.new(0, 0, 0, 2) }, Enum.EasingStyle.Linear)
+    Tween(progress, duration, { Size = UDim2.new(0, 0, 1, 0) }, Enum.EasingStyle.Linear)
 
     task.delay(duration, function()
         if not toast or not toast.Parent then return end
@@ -483,7 +594,7 @@ end
 -- ============================================================================
 function Uranium:CreateWindow(config)
     config = config or {}
-    LoadLucideIcons()
+    EnsureLucideDirect()
 
     if config.Accent and typeof(config.Accent) == "Color3" then
         Uranium.Theme.Accent = config.Accent
@@ -521,24 +632,25 @@ function Uranium:CreateWindow(config)
         AnchorPoint = Vector2.new(0.5, 0.5),
         Size = defaultSize,
         ClipsDescendants = false,
+        ZIndex = 2,
         Parent = ScreenGui,
     })
     AddCorner(MainFrame, 16)
     AddStroke(MainFrame, Uranium.Theme.WindowStroke, 1)
 
-    -- Soft ambient drop shadow
+    -- Soft ambient drop shadow behind MainFrame
     Create("ImageLabel", {
         Name = "DropShadow",
         BackgroundTransparency = 1,
         Image = "rbxassetid://6015897843",
         ImageColor3 = Color3.fromRGB(0, 0, 0),
-        ImageTransparency = 0.35,
+        ImageTransparency = 0.45,
         ScaleType = Enum.ScaleType.Slice,
         SliceCenter = Rect.new(49, 49, 450, 450),
-        Size = UDim2.new(1, 54, 1, 54),
+        Size = UDim2.new(1, 52, 1, 52),
         Position = UDim2.fromScale(0.5, 0.5),
         AnchorPoint = Vector2.new(0.5, 0.5),
-        ZIndex = 0,
+        ZIndex = 1,
         Parent = MainFrame,
     })
 
@@ -572,7 +684,6 @@ function Uranium:CreateWindow(config)
         Parent = Sidebar,
     })
 
-    -- Brand Emblem (Circular Uranium Glow Badge)
     local BrandBadge = Create("Frame", {
         Name = "BrandBadge",
         BackgroundColor3 = Uranium.Theme.Accent,
@@ -751,7 +862,7 @@ function Uranium:CreateWindow(config)
             FontFace = Uranium.Fonts.Regular,
             Text = (LocalPlayer and ("#USR-" .. tostring(LocalPlayer.UserId))) or "#USR-0000",
             TextColor3 = Uranium.Theme.TextMuted,
-            TextSize = 10,
+            TextSize = 11,
             TextXAlignment = Enum.TextXAlignment.Left,
             TextTruncate = Enum.TextTruncate.AtEnd,
             ZIndex = 7,
@@ -787,7 +898,7 @@ function Uranium:CreateWindow(config)
                 Type = "Success",
                 Duration = 2.5,
             })
-        else
+        elseif LocalPlayer then
             Uranium:Notify({
                 Title = "Account Info",
                 Content = string.format("%s (@%s)", LocalPlayer.DisplayName, LocalPlayer.Name),
@@ -833,7 +944,6 @@ function Uranium:CreateWindow(config)
         Parent = TopBar,
     })
 
-    -- Top-Right Controls Cluster (Search Pill + 3 Utility Buttons)
     local TopRight = Create("Frame", {
         Name = "TopRight",
         BackgroundTransparency = 1,
@@ -950,7 +1060,6 @@ function Uranium:CreateWindow(config)
         return btn
     end
 
-    -- Pages Container
     local PagesHolder = Create("Frame", {
         Name = "PagesHolder",
         BackgroundTransparency = 1,
@@ -1042,7 +1151,6 @@ function Uranium:CreateWindow(config)
         end
     end
 
-    -- Top-right 3 utility buttons (exact Image 1 layout)
     CreateTopIconButton("refresh-cw", 2, Uranium.Theme.Accent, function()
         SearchBox.Text = ""
         if config.OnRefresh then
@@ -1070,7 +1178,7 @@ function Uranium:CreateWindow(config)
         Window:Unload()
     end)
 
-    -- Global Keybind Listener (Window toggle + registered control keybinds)
+    -- Global Keybind Listener
     Track(UserInputService.InputBegan:Connect(function(input, gameProcessed)
         if gameProcessed then return end
         local key = input.KeyCode ~= Enum.KeyCode.Unknown and input.KeyCode or input.UserInputType
@@ -1187,8 +1295,8 @@ function Uranium:CreateWindow(config)
             if isTarget then
                 Tween(t._Button, 0.18, { BackgroundColor3 = Uranium.Theme.ActiveTabBg, BackgroundTransparency = 0 })
                 Tween(t._Label, 0.18, { TextColor3 = Uranium.Theme.ActiveTabText })
-                Tween(t._IconPill, 0.18, { BackgroundTransparency = 0.12 })
-                Tween(t._Icon, 0.18, { ImageColor3 = Color3.fromRGB(22, 34, 12) })
+                Tween(t._IconPill, 0.18, { BackgroundTransparency = 0.2 })
+                Tween(t._Icon, 0.18, { ImageColor3 = Color3.fromRGB(20, 32, 10) })
                 t._Label.FontFace = Uranium.Fonts.Bold
             else
                 Tween(t._Button, 0.18, { BackgroundColor3 = Uranium.Theme.ElementBg, BackgroundTransparency = 1 })
@@ -1227,7 +1335,7 @@ function Uranium:CreateWindow(config)
 
         local iconPill = Create("Frame", {
             Name = "IconPill",
-            BackgroundColor3 = Uranium.Theme.Accent,
+            BackgroundColor3 = Color3.fromRGB(184, 240, 92),
             BackgroundTransparency = 1,
             Position = UDim2.fromOffset(9, 7),
             Size = UDim2.fromOffset(24, 24),
@@ -1289,7 +1397,7 @@ function Uranium:CreateWindow(config)
             }),
         })
 
-        -- Two-Column Bento Container (guaranteed height sync)
+        -- Two-Column Bento Container
         local ColumnsWrap = Create("Frame", {
             Name = "ColumnsWrap",
             BackgroundTransparency = 1,
@@ -1370,13 +1478,13 @@ function Uranium:CreateWindow(config)
         end)
 
         -- ====================================================================
-        -- KPI / STAT ROW (Exact Image 1 Top Bento Cards)
+        -- KPI / STAT ROW
         -- ====================================================================
         function Tab:AddStatRow()
             local rowFrame = Create("Frame", {
                 Name = "StatRow",
                 BackgroundTransparency = 1,
-                Size = UDim2.new(1, 0, 0, 134),
+                Size = UDim2.new(1, 0, 0, 136),
                 LayoutOrder = 10 + #Tab._StatRows,
                 ZIndex = 5,
                 Parent = Page,
@@ -1415,7 +1523,7 @@ function Uranium:CreateWindow(config)
                 local stroke = AddStroke(card, Uranium.Theme.CardStroke, 1)
 
                 if sConfig.Glow then
-                    AddCardGlow(card, stroke)
+                    AddCardGlow(card, stroke, 14)
                 end
 
                 local content = Create("Frame", {
@@ -1452,8 +1560,18 @@ function Uranium:CreateWindow(config)
                 })
                 ApplyIcon(sIcon, sConfig.Icon or "activity", sConfig.Glow and Color3.fromRGB(220, 248, 148) or Uranium.Theme.TextSecondary)
 
+                -- Subtle top-right kebab menu icon (matches dashboard aesthetic)
+                local dotsIcon = Create("ImageLabel", {
+                    BackgroundTransparency = 1,
+                    Position = UDim2.new(1, -16, 0, 8),
+                    Size = UDim2.fromOffset(14, 14),
+                    ZIndex = 8,
+                    Parent = content,
+                })
+                ApplyIcon(dotsIcon, "more-vertical", Uranium.Theme.TextMuted)
+
                 -- Metric Label
-                local titleLbl = Create("TextLabel", {
+                Create("TextLabel", {
                     BackgroundTransparency = 1,
                     Position = UDim2.fromOffset(0, 44),
                     Size = UDim2.new(1, 0, 0, 16),
@@ -1522,12 +1640,12 @@ function Uranium:CreateWindow(config)
 
                 local subLbl = Create("TextLabel", {
                     BackgroundTransparency = 1,
-                    Position = UDim2.fromOffset(0, 92),
-                    Size = UDim2.new(1, 0, 0, 14),
+                    Position = UDim2.fromOffset(0, 93),
+                    Size = UDim2.new(1, 0, 0, 15),
                     FontFace = Uranium.Fonts.Regular,
                     Text = sConfig.Subtext or "",
                     TextColor3 = Uranium.Theme.TextMuted,
-                    TextSize = 11,
+                    TextSize = 12,
                     TextXAlignment = Enum.TextXAlignment.Left,
                     TextTruncate = Enum.TextTruncate.AtEnd,
                     ZIndex = 8,
@@ -1606,7 +1724,7 @@ function Uranium:CreateWindow(config)
             local stroke = AddStroke(card, Uranium.Theme.CardStroke, 1)
 
             if secConfig.Glow then
-                AddCardGlow(card, stroke)
+                AddCardGlow(card, stroke, 14)
             end
 
             local body = Create("Frame", {
@@ -1634,7 +1752,7 @@ function Uranium:CreateWindow(config)
             local headerRow = Create("Frame", {
                 Name = "Header",
                 BackgroundTransparency = 1,
-                Size = UDim2.new(1, 0, 0, secSub and 34 or 28),
+                Size = UDim2.new(1, 0, 0, secSub and 36 or 28),
                 LayoutOrder = 0,
                 ZIndex = 8,
                 Parent = body,
@@ -1654,7 +1772,7 @@ function Uranium:CreateWindow(config)
 
                 local img = Create("ImageLabel", {
                     BackgroundTransparency = 1,
-                    Size = UDim2.fromOffset(14, 14),
+                    Size = UDim2.fromOffset(15, 15),
                     Position = UDim2.fromScale(0.5, 0.5),
                     AnchorPoint = Vector2.new(0.5, 0.5),
                     ZIndex = 9,
@@ -1681,12 +1799,12 @@ function Uranium:CreateWindow(config)
             if secSub then
                 Create("TextLabel", {
                     BackgroundTransparency = 1,
-                    Position = UDim2.fromOffset(textOffsetX, 18),
-                    Size = UDim2.new(1, -textOffsetX, 0, 14),
+                    Position = UDim2.fromOffset(textOffsetX, 19),
+                    Size = UDim2.new(1, -textOffsetX, 0, 15),
                     FontFace = Uranium.Fonts.Regular,
                     Text = secSub,
                     TextColor3 = Uranium.Theme.TextMuted,
-                    TextSize = 11,
+                    TextSize = 12,
                     TextXAlignment = Enum.TextXAlignment.Left,
                     TextTruncate = Enum.TextTruncate.AtEnd,
                     ZIndex = 8,
@@ -1694,7 +1812,6 @@ function Uranium:CreateWindow(config)
                 })
             end
 
-            -- Subtle separator under section header
             Create("Frame", {
                 BackgroundColor3 = Uranium.Theme.CardStroke,
                 BackgroundTransparency = 0.45,
@@ -1737,7 +1854,7 @@ function Uranium:CreateWindow(config)
                     Name = "Toggle_" .. title,
                     BackgroundColor3 = Uranium.Theme.ElementBg,
                     BackgroundTransparency = 0.55,
-                    Size = UDim2.new(1, 0, 0, desc and 48 or 36),
+                    Size = UDim2.new(1, 0, 0, desc and 50 or 38),
                     Text = "",
                     AutoButtonColor = false,
                     ZIndex = 8,
@@ -1750,7 +1867,7 @@ function Uranium:CreateWindow(config)
                 Create("TextLabel", {
                     BackgroundTransparency = 1,
                     Position = UDim2.fromOffset(12, desc and 7 or 0),
-                    Size = UDim2.new(1, -textPadRight, 0, desc and 18 or 36),
+                    Size = UDim2.new(1, -textPadRight, 0, desc and 18 or 38),
                     FontFace = Uranium.Fonts.Medium,
                     Text = title,
                     TextColor3 = Uranium.Theme.TextPrimary,
@@ -1764,12 +1881,12 @@ function Uranium:CreateWindow(config)
                 if desc then
                     Create("TextLabel", {
                         BackgroundTransparency = 1,
-                        Position = UDim2.fromOffset(12, 25),
+                        Position = UDim2.fromOffset(12, 26),
                         Size = UDim2.new(1, -textPadRight, 0, 15),
                         FontFace = Uranium.Fonts.Regular,
                         Text = desc,
                         TextColor3 = Uranium.Theme.TextMuted,
-                        TextSize = 11,
+                        TextSize = 12,
                         TextXAlignment = Enum.TextXAlignment.Left,
                         TextTruncate = Enum.TextTruncate.AtEnd,
                         ZIndex = 9,
@@ -1816,7 +1933,6 @@ function Uranium:CreateWindow(config)
                     return value
                 end
 
-                -- Optional inline Keybind pill
                 if cfg.Keybind then
                     local boundKey = cfg.Keybind
                     local listening = false
@@ -1827,7 +1943,7 @@ function Uranium:CreateWindow(config)
                         FontFace = Uranium.Fonts.Bold,
                         Text = FormatKeyName(boundKey),
                         TextColor3 = Uranium.Theme.TextSecondary,
-                        TextSize = 10,
+                        TextSize = 11,
                         AutoButtonColor = false,
                         ZIndex = 10,
                         Parent = row,
@@ -1950,9 +2066,10 @@ function Uranium:CreateWindow(config)
                 })
                 AddCorner(track, 4)
 
+                local initAlpha = (value - min) / math.max(max - min, 0.0001)
                 local fill = Create("Frame", {
                     BackgroundColor3 = Uranium.Theme.Accent,
-                    Size = UDim2.new((value - min) / math.max(max - min, 0.0001), 0, 1, 0),
+                    Size = UDim2.new(initAlpha, 0, 1, 0),
                     ZIndex = 10,
                     Parent = track,
                 })
@@ -1960,10 +2077,10 @@ function Uranium:CreateWindow(config)
 
                 local thumb = Create("Frame", {
                     BackgroundColor3 = Uranium.Theme.TextPrimary,
-                    Position = UDim2.new(1, -6, 0.5, -6),
+                    Position = UDim2.new(initAlpha, -6, 0.5, -6),
                     Size = UDim2.fromOffset(12, 12),
                     ZIndex = 11,
-                    Parent = fill,
+                    Parent = track,
                 })
                 AddCorner(thumb, 6)
 
@@ -1975,6 +2092,7 @@ function Uranium:CreateWindow(config)
                     SliderObj.Value = value
                     local alpha = (value - min) / math.max(max - min, 0.0001)
                     fill.Size = UDim2.new(alpha, 0, 1, 0)
+                    thumb.Position = UDim2.new(alpha, -6, 0.5, -6)
                     valLbl.Text = tostring(value) .. suffix
                     if not silent and callback then
                         task.spawn(callback, value)
@@ -2017,7 +2135,7 @@ function Uranium:CreateWindow(config)
             end
 
             -- ================================================================
-            -- CONTROL: DROPDOWN (Single & Multi-Select, Inline Smooth Expand)
+            -- CONTROL: DROPDOWN (Single & Multi-Select)
             -- ================================================================
             function Section:AddDropdown(cfg)
                 cfg = cfg or {}
@@ -2149,7 +2267,7 @@ function Uranium:CreateWindow(config)
                         })
                         AddCorner(optBtn, 7)
 
-                        local optLbl = Create("TextLabel", {
+                        Create("TextLabel", {
                             BackgroundTransparency = 1,
                             Position = UDim2.fromOffset(10, 0),
                             Size = UDim2.new(1, -34, 1, 0),
@@ -2167,7 +2285,6 @@ function Uranium:CreateWindow(config)
                             BackgroundTransparency = 1,
                             Position = UDim2.new(1, -24, 0.5, -7),
                             Size = UDim2.fromOffset(14, 14),
-                            Visible = isSel,
                             ZIndex = 11,
                             Parent = optBtn,
                         })
@@ -2250,7 +2367,7 @@ function Uranium:CreateWindow(config)
             function Section:AddButton(cfg)
                 cfg = cfg or {}
                 local title = cfg.Title or "Button"
-                local style = cfg.Style or "Secondary" -- "Primary" | "Secondary" | "Danger"
+                local style = cfg.Style or "Secondary"
                 local callback = cfg.Callback
 
                 local baseBg = Uranium.Theme.ElementBg
@@ -2462,7 +2579,7 @@ function Uranium:CreateWindow(config)
                 cfg = cfg or {}
                 local title = cfg.Title or "Keybind"
                 local key = cfg.Default or Enum.KeyCode.F
-                local mode = cfg.Mode or "Toggle" -- "Toggle" | "Hold" | "Always"
+                local mode = cfg.Mode or "Toggle"
                 local callback = cfg.Callback
                 local changedCallback = cfg.ChangedCallback
                 local activeState = (mode == "Always")
@@ -2472,7 +2589,7 @@ function Uranium:CreateWindow(config)
                     Name = "Keybind_" .. title,
                     BackgroundColor3 = Uranium.Theme.ElementBg,
                     BackgroundTransparency = 0.55,
-                    Size = UDim2.new(1, 0, 0, 36),
+                    Size = UDim2.new(1, 0, 0, 38),
                     ZIndex = 8,
                     Parent = body,
                 })
@@ -2597,7 +2714,7 @@ function Uranium:CreateWindow(config)
 
                 local topRow = Create("TextButton", {
                     BackgroundTransparency = 1,
-                    Size = UDim2.new(1, 0, 0, 36),
+                    Size = UDim2.new(1, 0, 0, 38),
                     Text = "",
                     AutoButtonColor = false,
                     ZIndex = 9,
@@ -2629,7 +2746,7 @@ function Uranium:CreateWindow(config)
 
                 local pickerBody = Create("Frame", {
                     BackgroundTransparency = 1,
-                    Position = UDim2.fromOffset(0, 36),
+                    Position = UDim2.fromOffset(0, 38),
                     Size = UDim2.new(1, 0, 0, 152),
                     Visible = false,
                     ZIndex = 9,
@@ -2642,7 +2759,7 @@ function Uranium:CreateWindow(config)
                     }),
                 })
 
-                -- Saturation / Value Box
+                -- Saturation / Value Box (all gradient layers share matching UICorner)
                 local svBox = Create("TextButton", {
                     BackgroundColor3 = Color3.fromHSV(h, 1, 1),
                     Size = UDim2.new(1, 0, 0, 92),
@@ -2654,23 +2771,25 @@ function Uranium:CreateWindow(config)
                 })
                 AddCorner(svBox, 7)
 
-                Create("Frame", {
+                local whiteGrad = Create("Frame", {
                     BackgroundColor3 = Color3.fromRGB(255, 255, 255),
                     Size = UDim2.fromScale(1, 1),
                     ZIndex = 11,
                     Parent = svBox,
                 }, {
+                    Create("UICorner", { CornerRadius = UDim.new(0, 7) }),
                     Create("UIGradient", {
                         Transparency = NumberSequence.new(0, 1),
                     }),
                 })
 
-                Create("Frame", {
+                local blackGrad = Create("Frame", {
                     BackgroundColor3 = Color3.fromRGB(0, 0, 0),
                     Size = UDim2.fromScale(1, 1),
                     ZIndex = 12,
                     Parent = svBox,
                 }, {
+                    Create("UICorner", { CornerRadius = UDim.new(0, 7) }),
                     Create("UIGradient", {
                         Rotation = 90,
                         Transparency = NumberSequence.new(1, 0),
@@ -2687,7 +2806,6 @@ function Uranium:CreateWindow(config)
                 AddCorner(svCursor, 5)
                 AddStroke(svCursor, Color3.fromRGB(0, 0, 0), 1.5)
 
-                -- Hue Slider Bar
                 local hueBar = Create("TextButton", {
                     BackgroundColor3 = Color3.fromRGB(255, 255, 255),
                     Position = UDim2.fromOffset(0, 100),
@@ -2721,7 +2839,6 @@ function Uranium:CreateWindow(config)
                 AddCorner(hueCursor, 4)
                 AddStroke(hueCursor, Color3.fromRGB(0, 0, 0), 1)
 
-                -- Hex Input
                 local hexBox = Create("TextBox", {
                     BackgroundColor3 = Uranium.Theme.InputBg,
                     Position = UDim2.fromOffset(0, 118),
@@ -3028,7 +3145,7 @@ function Uranium:CreateWindow(config)
             FontFace = Uranium.Fonts.Medium,
             Text = name,
             TextColor3 = Uranium.Theme.TextMuted,
-            TextSize = 11,
+            TextSize = 12,
             TextXAlignment = Enum.TextXAlignment.Left,
             Visible = not sidebarCollapsed,
             LayoutOrder = 0,
@@ -3070,7 +3187,6 @@ function Uranium:CreateWindow(config)
         return Category
     end
 
-    -- Shorthand: Window:CreateTab({ Name = "...", Icon = "...", Category = "Main" })
     function Window:CreateTab(tabConfig)
         tabConfig = tabConfig or {}
         local cat = Window:CreateCategory(tabConfig.Category or "Main")
