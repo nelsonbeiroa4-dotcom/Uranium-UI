@@ -771,16 +771,32 @@ function Uranium:CreateWindow(config)
     -- ========================================================================
     local savedMouseBehavior = UserInputService.MouseBehavior
     local savedMouseIcon = UserInputService.MouseIconEnabled
+    local isRotatingCamera = false
+
+    local function IsMouseOverUranium(pos)
+        if not ScreenGui or not ScreenGui.Parent then return false end
+        for _, child in ipairs(ScreenGui:GetChildren()) do
+            if child:IsA("GuiObject") and child.Visible and child.Name ~= "Notifications" then
+                local p, s = child.AbsolutePosition, child.AbsoluteSize
+                if pos.X >= p.X and pos.X <= p.X + s.X and pos.Y >= p.Y and pos.Y <= p.Y + s.Y then
+                    return true
+                end
+            end
+        end
+        return false
+    end
 
     local function ApplyCursorState(open)
         if not unlockMouse then return end
         if open then
+            isRotatingCamera = false
             savedMouseBehavior = UserInputService.MouseBehavior
             savedMouseIcon = UserInputService.MouseIconEnabled
             WindowSurface.Modal = true
             UserInputService.MouseIconEnabled = true
             UserInputService.MouseBehavior = Enum.MouseBehavior.Default
         else
+            isRotatingCamera = false
             WindowSurface.Modal = false
             pcall(function()
                 UserInputService.MouseBehavior = savedMouseBehavior
@@ -791,8 +807,42 @@ function Uranium:CreateWindow(config)
 
     if unlockMouse then
         ApplyCursorState(true)
+
+        Track(UserInputService.InputBegan:Connect(function(inp, gameProcessed)
+            if not isVisible or not MainFrame or not MainFrame.Visible then return end
+            if inp.UserInputType == Enum.UserInputType.MouseButton2
+                and not gameProcessed
+                and not IsMouseOverUranium(inp.Position)
+            then
+                isRotatingCamera = true
+                WindowSurface.Modal = false
+            end
+        end))
+
+        Track(UserInputService.InputEnded:Connect(function(inp)
+            if inp.UserInputType == Enum.UserInputType.MouseButton2 and isRotatingCamera then
+                isRotatingCamera = false
+                if isVisible and MainFrame and MainFrame.Visible then
+                    WindowSurface.Modal = true
+                    UserInputService.MouseIconEnabled = true
+                    UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+                end
+            end
+        end))
+
         Track(RunService.RenderStepped:Connect(function()
             if isVisible and MainFrame and MainFrame.Visible then
+                if isRotatingCamera then
+                    if not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+                        isRotatingCamera = false
+                    else
+                        if WindowSurface.Modal then
+                            WindowSurface.Modal = false
+                        end
+                        return
+                    end
+                end
+
                 if not WindowSurface.Modal then
                     WindowSurface.Modal = true
                 end
