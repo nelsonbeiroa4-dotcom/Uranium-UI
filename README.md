@@ -1,11 +1,17 @@
 # Uranium UI
 
-A premium, dark Roblox interface library written in Luau. Inspired by the supplied dashboard reference: charcoal surfaces, a bright selected navigation item, restrained lime accents and spacious cards.
+Premium dark UI library for Roblox scripts, designed to be loaded from script executors such as Potassium, Solara and Xeno (provided the executor supports the required Luau APIs).
 
-## Quick start
+This is **not a Roblox Studio ModuleScript workflow**. The intended entry point is `loadstring(game:HttpGet(rawUrl))()`.
+
+## Executor quick start
+
+Paste this into your executor:
 
 ```lua
-local Uranium = loadstring(game:HttpGet("YOUR_RAW_LIBRARY_URL"))()
+local Uranium = loadstring(game:HttpGet(
+    "https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/main/src/Uranium.lua"
+))()
 
 local Window = Uranium:CreateWindow({
     Brand = "Uranium",
@@ -13,33 +19,24 @@ local Window = Uranium:CreateWindow({
     Title = "Dashboard",
     Size = UDim2.fromOffset(940, 590),
     Accent = Color3.fromRGB(177, 255, 67),
-
-    -- Map Lucide kebab-case icon names to Roblox uploaded image assets.
-    Icons = {
-        ["layout-dashboard"] = "rbxassetid://YOUR_ICON_ASSET_ID",
-        ["settings"] = "rbxassetid://YOUR_ICON_ASSET_ID",
-    },
 })
 
-local Overview = Window:CreateTab({
-    Name = "Overview",
-    Icon = "layout-dashboard",
+local Overview = Window:CreateTab({ Name = "Overview", Icon = "layout-dashboard" })
+local Main = Overview:CreateSection("Main")
+
+Main:CreateParagraph({
+    Title = "Welcome back",
+    Content = "Uranium UI loaded successfully.",
 })
 
-local General = Overview:CreateSection("General")
-General:CreateParagraph({
-    Title = "Welcome to Uranium",
-    Content = "A clean, premium interface for your Roblox scripts.",
-})
-
-General:CreateButton({
-    Name = "Example action",
+Main:CreateButton({
+    Name = "Test button",
     Callback = function()
-        print("Hello from Uranium")
+        print("Uranium is working")
     end,
 })
 
-General:CreateToggle({
+Main:CreateToggle({
     Name = "Enable feature",
     Default = false,
     Callback = function(enabled)
@@ -47,40 +44,35 @@ General:CreateToggle({
     end,
 })
 
-General:CreateSlider({
+Main:CreateSlider({
     Name = "Walk speed",
     Min = 16,
     Max = 100,
     Default = 16,
     Step = 1,
     Callback = function(value)
-        print("Walk speed:", value)
+        print("Value:", value)
     end,
 })
 
-General:CreateInput({
+local Settings = Window:CreateTab({ Name = "Settings", Icon = "settings" })
+local Preferences = Settings:CreateSection("Preferences")
+Preferences:CreateInput({
     Name = "Player name",
     Placeholder = "Enter a username...",
-    Callback = function(value, enterPressed)
-        print(value, enterPressed)
+    Callback = function(value)
+        print(value)
     end,
 })
-
-local Settings = Window:CreateTab({
-    Name = "Settings",
-    Icon = "settings",
-})
-
-local Preferences = Settings:CreateSection("Preferences")
-Preferences:CreateLabel("Settings can be grouped into sections.")
-Preferences:CreateDivider()
 ```
+
+A complete runnable sample is in [examples/Basic.lua](examples/Basic.lua).
 
 ## API
 
 ### Window
 - `Uranium:CreateWindow(options)`
-- `Window:CreateTab(options)`
+- `Window:CreateTab({ Name, Icon, Selected })`
 - `Window:SelectTab(tabOrName)`
 - `Window:Destroy()`
 
@@ -96,17 +88,22 @@ Preferences:CreateDivider()
 - `Section:CreateInput({ Name, Default, Placeholder, Callback })`
 - `Section:CreateDivider()`
 
-### Design rules
-- The left navigation rail is part of the fixed shell. Scripts create tabs, but cannot restyle or resize the rail.
-- The top bar/search area is part of the fixed shell.
-- The brand strip is the drag handle for moving the window.
-- Main content is built from tabs and sections, with component values and accent theme configurable through the API.
+## Executor compatibility
 
-## Lucide icons in Roblox
+The library attempts to parent its ScreenGui to `gethui()` when that function exists, then falls back to CoreGui and finally LocalPlayer.PlayerGui. Executor environments differ; this fallback does not guarantee every executor supports every API. The library does not use a Studio-only `require(path.to.Module)` workflow.
 
-Lucide icons are SVGs. Roblox `ImageLabel` cannot render raw SVG markup directly. Upload the desired Lucide SVGs as image assets (PNG is suitable), then pass their asset IDs in `options.Icons`, keyed by Lucide's kebab-case icon names. The library deliberately does not invent asset IDs or silently download third-party icon files.
+## Lucide icons
 
-Example icon names: `layout-dashboard`, `chart-no-axes-combined`, `file-text`, `lightbulb`, `settings`, `plug`, `circle-help`.
+Lucide icons are SVGs; Roblox ImageLabels cannot render raw SVG markup. Upload or otherwise provide the chosen Lucide icons as Roblox image assets and map kebab-case names to asset IDs with the `Icons` option. Example: `Icons = { ["layout-dashboard"] = "rbxassetid://123456" }`. If no asset is provided, a small neutral fallback glyph is shown.
 
-## Notes
-This is the initial 0.1.0 foundation, not a finished production release. Test in Roblox Studio and the target client environment. Executor-only APIs are optional and the library falls back to PlayerGui when `gethui` is unavailable.
+## Design constraints
+
+- The left navigation rail is fixed; scripts add tabs but cannot restyle or resize it.
+- The top bar/search area is fixed.
+- The small brand strip is the drag handle.
+- Main content is created through tabs, sections and controls.
+- Theme colors and accent can be customized through `CreateWindow`.
+
+## Current status
+
+Early development build (0.1.0). It is a UI foundation, not a fully tested release. Compatibility should be tested separately in each executor.
