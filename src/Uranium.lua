@@ -1,10 +1,3 @@
---[[
-    Uranium UI Library v2.2
-    Aesthetic: Dark Bento Dashboard + Uranium Lime Glow
-    Features: Roblox Asset Logo, Live Theme Engine, Real Active Modules Counter,
-              User/Game Privacy Popover, Typed Flags for SaveManager
-]]
-
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
