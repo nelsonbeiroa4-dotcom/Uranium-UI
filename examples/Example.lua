@@ -208,4 +208,39 @@ UiSec:AddButton({
     end,
 })
 
+Watermark:SetLibrary(Uranium)
+Watermark:Create({
+    Title = "Uranium v2.2",
+    Logo = "rbxassetid://10734950309", -- opcional: quítalo si prefieres el punto verde
+    ShowFPS = true,
+    ShowPing = true,
+    Visible = true,
+})
+
+KeybindList:SetLibrary(Uranium, Window)
+KeybindList:Create({
+    Title = "Active Modules",
+    Visible = true,
+})
+
+UiSec:AddToggle({
+    Title = "Show Watermark",
+    Default = true,
+    CountAsModule = false,
+    Flag = "UI_ShowWatermark",
+    Callback = function(v)
+        Watermark:SetVisible(v)
+    end,
+})
+
+UiSec:AddToggle({
+    Title = "Show Active Modules HUD",
+    Default = true,
+    CountAsModule = false,
+    Flag = "UI_ShowKeybindList",
+    Callback = function(v)
+        KeybindList:SetVisible(v)
+    end,
+})
+
 SaveManager:LoadAutoloadConfig()
