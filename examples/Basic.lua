@@ -1,5 +1,6 @@
--- Uranium UI - executor preview
--- Paste into Potassium / Solara / Xeno (executor must support loadstring + game:HttpGet).
+-- URANIUM UI | Premium dashboard preview
+-- Paste/run in Potassium, Solara, Xeno, or another executor that supports
+-- loadstring and game:HttpGet. Re-run this latest example to see all controls.
 
 local Uranium = loadstring(game:HttpGet(
     "https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/main/src/Uranium.lua"
@@ -11,40 +12,39 @@ local Window = Uranium:CreateWindow({
     Title = "Overview",
     Accent = Color3.fromRGB(177, 255, 67),
     Size = UDim2.fromOffset(940, 590),
-    FooterTitle = "Uranium User",
-    FooterSubtitle = "Premium interface",
+    FooterTitle = "NelJBL",
+    FooterSubtitle = "Ready to execute",
 })
 
+-- OVERVIEW
 local Overview = Window:CreateTab({ Name = "Overview", Icon = "layout-dashboard" })
-local Main = Overview:CreateSection("Welcome")
 
-Main:CreateParagraph({
+local Welcome = Overview:CreateSection("Welcome")
+Welcome:CreateParagraph({
     Title = "Uranium UI",
-    Content = "A premium interface foundation for your Roblox scripts. Use the controls below to test the library.",
+    Content = "Premium script interface. This preview demonstrates the current components and tab system.",
 })
-
-Main:CreateButton({
+Welcome:CreateButton({
     Name = "Run test action",
     Callback = function()
-        print("Uranium UI is working")
+        print("[Uranium] Button pressed")
     end,
 })
-
-Main:CreateToggle({
+Welcome:CreateToggle({
     Name = "Enable example feature",
     Default = true,
-    Callback = function(value)
-        print("Feature enabled:", value)
+    Callback = function(enabled)
+        print("[Uranium] Feature:", enabled)
     end,
 })
-
-Main:CreateSlider({
-    Name = "Example intensity",
+Welcome:CreateSlider({
+    Name = "Intensity",
     Min = 0,
     Max = 100,
     Default = 42,
+    Step = 1,
     Callback = function(value)
-        print("Intensity:", value)
+        print("[Uranium] Intensity:", value)
     end,
 })
 
@@ -53,24 +53,51 @@ Preferences:CreateInput({
     Name = "Custom value",
     Placeholder = "Type something...",
     Callback = function(value)
-        print("Input:", value)
+        print("[Uranium] Input:", value)
+    end,
+})
+Preferences:CreateLabel({
+    Name = "Status",
+    Text = "All systems operational",
+})
+
+-- PLAYER
+local PlayerTab = Window:CreateTab({ Name = "Player", Icon = "user-round" })
+local Movement = PlayerTab:CreateSection("Movement")
+Movement:CreateSlider({
+    Name = "Walk speed",
+    Min = 16,
+    Max = 150,
+    Default = 16,
+    Callback = function(value)
+        local character = game:GetService("Players").LocalPlayer.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        if humanoid then humanoid.WalkSpeed = value end
+    end,
+})
+Movement:CreateSlider({
+    Name = "Jump power",
+    Min = 50,
+    Max = 200,
+    Default = 50,
+    Callback = function(value)
+        local character = game:GetService("Players").LocalPlayer.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        if humanoid then humanoid.UseJumpPower = true; humanoid.JumpPower = value end
     end,
 })
 
-Preferences:CreateLabel({
-    Name = "Status",
-    Text = "●  All systems operational",
-})
-
+-- SETTINGS
 local Settings = Window:CreateTab({ Name = "Settings", Icon = "settings" })
-local SettingsSection = Settings:CreateSection("Interface")
-SettingsSection:CreateParagraph({
-    Title = "Appearance",
-    Content = "The accent color and theme can be configured in CreateWindow().",
+local Interface = Settings:CreateSection("Interface")
+Interface:CreateParagraph({
+    Title = "Customization",
+    Content = "Change the accent and theme in CreateWindow(). The navigation rail and top bar are intentionally fixed.",
 })
-SettingsSection:CreateButton({
-    Name = "Close interface",
+Interface:CreateButton({
+    Name = "Close Uranium",
     Callback = function()
         Window:Destroy()
     end,
 })
+
