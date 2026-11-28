@@ -1241,23 +1241,47 @@ function Uranium:CreateWindow(config)
         })
         ApplyIcon(check, "check", Uranium.Theme.Accent)
 
-        local function UpdateState()
+        local hoverTween = nil
+        local isHovered = false
+
+        local function SetBgTransparency(target, animated)
+            if hoverTween then
+                hoverTween:Cancel()
+                hoverTween = nil
+            end
+            if animated then
+                hoverTween = Tween(btn, 0.12, { BackgroundTransparency = target })
+            else
+                btn.BackgroundTransparency = target
+            end
+        end
+
+        local function UpdateState(animated)
             local active = isActiveFn and isActiveFn() or false
             check.Visible = active
             check.ImageColor3 = Uranium.Theme.Accent
             lbl.TextColor3 = active and Uranium.Theme.TextPrimary or Uranium.Theme.TextSecondary
             ico.ImageColor3 = active and Uranium.Theme.Accent or Uranium.Theme.TextMuted
             btn.BackgroundColor3 = Uranium.Theme.ElementBg
-            btn.BackgroundTransparency = active and 0.45 or 1
+            local targetAlpha = isHovered and 0.25 or (active and 0.45 or 1)
+            SetBgTransparency(targetAlpha, animated == true)
         end
-        table.insert(menuUpdaters, UpdateState)
-        Uranium:_BindThemeCallback(btn, UpdateState)
+
+        table.insert(menuUpdaters, function()
+            isHovered = false
+            UpdateState(false)
+        end)
+        Uranium:_BindThemeCallback(btn, function()
+            UpdateState(false)
+        end)
 
         btn.MouseEnter:Connect(function()
-            Tween(btn, 0.12, { BackgroundTransparency = 0.25 })
+            isHovered = true
+            SetBgTransparency(0.25, true)
         end)
         btn.MouseLeave:Connect(function()
-            UpdateState()
+            isHovered = false
+            UpdateState(true)
         end)
         btn.MouseButton1Click:Connect(function()
             onClick()
