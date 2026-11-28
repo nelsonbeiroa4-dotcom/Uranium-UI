@@ -1,5 +1,10 @@
--- Uranium UI example
-local Uranium = require(path.to.Uranium) -- replace with your loader
+-- Uranium UI - Executor example
+-- Compatible pattern for executors that support loadstring + game:HttpGet.
+-- Paste/run this whole script in your executor (Potassium, Solara, Xeno, etc.).
+
+local Uranium = loadstring(game:HttpGet(
+    "https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/main/src/Uranium.lua"
+))()
 
 local Window = Uranium:CreateWindow({
     Brand = "Uranium",
@@ -7,24 +12,23 @@ local Window = Uranium:CreateWindow({
     Title = "Dashboard",
     Accent = Color3.fromRGB(177, 255, 67),
     Size = UDim2.fromOffset(940, 590),
-    Icons = {
-        ["layout-dashboard"] = "rbxassetid://0", -- replace with your uploaded Lucide icon
-        ["settings"] = "rbxassetid://0",
-    },
 })
 
 local Overview = Window:CreateTab({ Name = "Overview", Icon = "layout-dashboard" })
 local Main = Overview:CreateSection("Main")
+
 Main:CreateParagraph({
     Title = "Welcome back",
-    Content = "Your script interface is ready. Add your own controls to each section.",
+    Content = "Uranium UI loaded successfully. Add your script controls to this section.",
 })
+
 Main:CreateButton({
     Name = "Test button",
     Callback = function()
-        print("Uranium is working")
+        print("Uranium UI is working")
     end,
 })
+
 Main:CreateToggle({
     Name = "Example toggle",
     Default = true,
@@ -32,6 +36,7 @@ Main:CreateToggle({
         print("Toggle:", value)
     end,
 })
+
 Main:CreateSlider({
     Name = "Example slider",
     Min = 0,
@@ -44,10 +49,11 @@ Main:CreateSlider({
 
 local Settings = Window:CreateTab({ Name = "Settings", Icon = "settings" })
 local Preferences = Settings:CreateSection("Preferences")
+
 Preferences:CreateInput({
     Name = "Custom text",
     Placeholder = "Type something...",
     Callback = function(value)
-        print(value)
+        print("Input:", value)
     end,
 })
