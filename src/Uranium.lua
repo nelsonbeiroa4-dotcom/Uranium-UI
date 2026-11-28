@@ -771,7 +771,7 @@ function Uranium:CreateWindow(config)
     -- ========================================================================
     local savedMouseBehavior = UserInputService.MouseBehavior
     local savedMouseIcon = UserInputService.MouseIconEnabled
-    local isRotatingCamera = false
+    local isRotatingCamera = true
 
     local function IsMouseOverUranium(pos)
         if not ScreenGui or not ScreenGui.Parent then return false end
