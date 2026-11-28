@@ -44,9 +44,9 @@ local Uranium = {
         Warning        = Color3.fromRGB(245, 184, 65),
     },
     Fonts = {
-        Bold    = Font.fromEnum(Enum.Font.GothamBold),
-        Medium  = Font.fromEnum(Enum.Font.GothamMedium),
-        Regular = Font.fromEnum(Enum.Font.Gotham),
+        Bold    = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Bold),
+        Medium  = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Medium),
+        Regular = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Regular),
     }
 }
 
