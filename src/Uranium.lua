@@ -78,10 +78,10 @@ local Lucide = {
     ["plug"]="10734930886", ["circle-help"]="10723425685",
     ["user"]="10747373176", ["user-round"]="10747373176",
     ["users"]="10747373426", ["terminal"]="10734982144",
-    ["code"]="107234? ", ["shield"]="10734951847", ["zap"]="107233? ",
-    ["package"]="10734909540", ["search"]="10734943674",
+    ["shield"]="10734951847", ["pie-chart"]="10734921727", ["chart-pie"]="10734921727",
+    ["package"]="10734909540", ["search"]="10734943674", ["zap"]="107233? ",
     ["refresh-cw"]="10734933222", ["calendar"]="107097? ",
-    ["x"]="10747384394", ["chevron-right"]="107097? ",
+    ["x"]="10747384394",
     ["trending-up"]="10747363465", ["wallet"]="10747376205",
     ["chart-pie"]="10734921727", ["user-check"]="10747371901",
 }
@@ -157,17 +157,21 @@ function Uranium:CreateWindow(options)
         Position = UDim2.fromOffset(26, 15), Size = UDim2.new(1, -52, 0, 43) }, content)
     local pageTitle = label(top, options.Title or "Dashboard", 21, T.Text, Enum.Font.GothamBold)
     pageTitle.Size = UDim2.new(.42, 0, 1, 0); window.PageTitle = pageTitle
-    local search = new("TextBox", { Name = "Search", PlaceholderText = "⌕   Search anything",
+    local search = new("TextBox", { Name = "Search", PlaceholderText = "Search anything",
         PlaceholderColor3 = T.Subtle, Text = "", TextColor3 = T.Text, TextSize = 11,
         Font = Enum.Font.Gotham, ClearTextOnFocus = false, TextXAlignment = Enum.TextXAlignment.Left,
         BackgroundColor3 = T.Surface, BorderSizePixel = 0, Position = UDim2.new(1, -246, 0, 2),
         Size = UDim2.fromOffset(204, 36) }, top)
-    round(search, 18); outline(search, T.Border, .45); inset(search, 13, 8, 0, 0)
+    round(search, 18); outline(search, T.Border, .45); inset(search, 34, 8, 0, 0)
+    local searchIcon = icon(top, "search", window.Icons, T.Subtle, 15)
+    searchIcon.Position = UDim2.new(1, -232, 0, 12)
     window.Search = search
-    local close = new("TextButton", { Text = "×", TextSize = 18, Font = Enum.Font.Gotham,
+    local close = new("TextButton", { Text = "", TextSize = 18, Font = Enum.Font.Gotham,
         TextColor3 = T.Muted, BackgroundColor3 = T.Surface, BorderSizePixel = 0,
         Position = UDim2.new(1, -36, 0, 2), Size = UDim2.fromOffset(36, 36), AutoButtonColor = false }, top)
     round(close, 18); hover(close, T.Surface, T.Hover)
+    local closeIcon = icon(close, "x", window.Icons, T.Muted, 14)
+    closeIcon.AnchorPoint = Vector2.new(.5, .5); closeIcon.Position = UDim2.fromScale(.5, .5)
     close.MouseButton1Click:Connect(function() gui:Destroy() end)
     local pages = new("Frame", { Name = "Pages", BackgroundTransparency = 1,
         Position = UDim2.fromOffset(26, 72), Size = UDim2.new(1, -52, 1, -94) }, content)
