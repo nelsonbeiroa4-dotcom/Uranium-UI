@@ -66,16 +66,15 @@ end
 
 function SaveManager:BuildFolderTree()
     if not HasFS() then return end
-    local paths = {
-        self.Folder,
-        self.Folder .. "/settings",
-    }
+    local sub = (self == ThemeManager) and "/themes" or "/settings"
+    local paths = { self.Folder, self.Folder .. sub }
     for _, p in ipairs(paths) do
-        local parts = p:split("/")
+        local parts = string.split(p, "/")
         local cur = ""
         for _, part in ipairs(parts) do
             cur = (cur == "") and part or (cur .. "/" .. part)
-            if not isfolder(cur) then
+            local ok, exists = pcall(isfolder, cur)
+            if not ok or not exists then
                 pcall(makefolder, cur)
             end
         end
