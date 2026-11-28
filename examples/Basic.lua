@@ -1,164 +1,230 @@
--- URANIUM UI | Premium dashboard preview
--- Run in Potassium, Solara, Xeno or another executor supporting loadstring + game:HttpGet.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 
-local Uranium = loadstring(game:HttpGet(
-    "https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/main/src/Uranium.lua"
-))()
+-- Cambia la URL si prefieres cargarlo desde tu repo
+local Uranium = loadstring(game:HttpGet("https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/main/src/Uranium.lua"))()
 
 local Window = Uranium:CreateWindow({
-    Brand = "Uranium",
-    BrandSubtitle = "SCRIPT INTERFACE",
-    Title = "Overview",
-    Accent = Color3.fromRGB(177, 255, 67),
-    Size = UDim2.fromOffset(940, 590),
-    FooterTitle = "NelJBL",
-    FooterSubtitle = "Ready to execute",
+    Title = "Uranium",
+    LogoIcon = "radiation",
+    ToggleKey = Enum.KeyCode.RightControl,
+    Size = UDim2.fromOffset(900, 565),
 })
 
-local Overview = Window:CreateTab({ Name = "Overview", Icon = "layout-dashboard" })
+-- Categorías en el sidebar (idéntico al estilo Main / Performance / System)
+local MainCat = Window:CreateCategory("Main")
+local GameplayCat = Window:CreateCategory("Gameplay")
+local SystemCat = Window:CreateCategory("System")
 
--- Build dashboard cards directly in the tab page. This example intentionally
--- does not call Tab:CreateGrid, so it also works with older cached library copies.
-local function createGrid(tab, columns, cellHeight, gap)
-    local holder = Instance.new("Frame")
-    holder.Name = "DashboardGrid"
-    holder.BackgroundTransparency = 1
-    holder.Size = UDim2.new(1, 0, 0, cellHeight)
-    holder.Parent = tab.Page
+local DashboardTab = MainCat:CreateTab({ Name = "Overview", Title = "Dashboard", Icon = "layout-dashboard" })
+local CombatTab    = GameplayCat:CreateTab({ Name = "Combat", Icon = "crosshair" })
+local PlayerTab    = GameplayCat:CreateTab({ Name = "Movement", Icon = "zap" })
+local VisualsTab   = GameplayCat:CreateTab({ Name = "Visuals", Icon = "eye" })
+local SettingsTab  = SystemCat:CreateTab({ Name = "Settings", Icon = "settings" })
 
-    local layout = Instance.new("UIGridLayout")
-    layout.SortOrder = Enum.SortOrder.LayoutOrder
-    layout.CellPadding = UDim2.fromOffset(gap, gap)
-    layout.CellSize = UDim2.new(1 / columns, -gap * (columns - 1) / columns, 0, cellHeight)
-    layout.Parent = holder
+-- ============================================================================
+-- DASHBOARD: FILA DE KPIs + TARJETAS BENTO
+-- ============================================================================
+local Stats = DashboardTab:AddStatRow()
 
-    local function updateSize()
-        holder.Size = UDim2.new(1, 0, 0, layout.AbsoluteContentSize.Y)
+local ActiveModulesStat = Stats:AddStat({
+    Title = "Active Modules",
+    Value = "2",
+    Badge = "+Live",
+    BadgeType = "Positive",
+    Subtext = "Running smoothly on client",
+    Icon = "cpu",
+    Glow = true, -- Resplandor verde Uranio en la primera tarjeta
+})
+
+local PlayersStat = Stats:AddStat({
+    Title = "Server Players",
+    Value = tostring(#Players:GetPlayers()),
+    Badge = "/" .. tostring(Players.MaxPlayers),
+    BadgeType = "Positive",
+    Subtext = "Current Roblox instance",
+    Icon = "users",
+})
+
+local FpsStat = Stats:AddStat({
+    Title = "Client FPS",
+    Value = "60",
+    Badge = "Optimal",
+    BadgeType = "Positive",
+    Subtext = "Real-time frame monitor",
+    Icon = "activity",
+})
+
+-- Actualización en tiempo real de FPS y jugadores
+task.spawn(function()
+    local frames = 0
+    local conn = RunService.RenderStepped:Connect(function()
+        frames += 1
+    end)
+    while task.wait(1) do
+        FpsStat:SetValue(frames)
+        FpsStat:SetBadge(frames >= 50 and "Optimal" or "Low", frames >= 50 and "Positive" or "Negative")
+        PlayersStat:SetValue(#Players:GetPlayers())
+        frames = 0
     end
-    layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(updateSize)
-    task.defer(updateSize)
-    return holder
-end
+    conn:Disconnect()
+end)
 
-local function makeCard(parent, title, iconName, value, detail, order)
-    local card = Instance.new("Frame")
-    card.Name = title:gsub("%s+", "")
-    card.LayoutOrder = order or 1
-    card.BackgroundColor3 = Color3.fromRGB(27, 28, 28)
-    card.BorderSizePixel = 0
-    card.Parent = parent
-
-    local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(0, 13)
-    corner.Parent = card
-
-    local stroke = Instance.new("UIStroke")
-    stroke.Color = Color3.fromRGB(49, 51, 49)
-    stroke.Transparency = 0.48
-    stroke.Parent = card
-
-    local iconBack = Instance.new("Frame")
-    iconBack.BackgroundColor3 = Color3.fromRGB(43, 46, 41)
-    iconBack.Position = UDim2.fromOffset(13, 13)
-    iconBack.Size = UDim2.fromOffset(30, 30)
-    iconBack.BorderSizePixel = 0
-    iconBack.Parent = card
-    local iconCorner = Instance.new("UICorner")
-    iconCorner.CornerRadius = UDim.new(0, 9)
-    iconCorner.Parent = iconBack
-
-    local iconIds = {
-        ["activity"] = "rbxassetid://10709752035",
-        ["users"] = "rbxassetid://10747373426",
-        ["chart-line"] = "rbxassetid://10723426393",
-        ["chart-pie"] = "rbxassetid://10734921727",
-    }
-    local iconImage = Instance.new("ImageLabel")
-    iconImage.BackgroundTransparency = 1
-    iconImage.Image = iconIds[iconName] or ""
-    iconImage.ImageColor3 = Color3.fromRGB(246, 247, 243)
-    iconImage.Size = UDim2.fromOffset(16, 16)
-    iconImage.Position = UDim2.fromOffset(7, 7)
-    iconImage.Parent = iconBack
-
-    local heading = Instance.new("TextLabel")
-    heading.BackgroundTransparency = 1
-    heading.Position = UDim2.fromOffset(13, 53)
-    heading.Size = UDim2.new(1, -26, 0, 18)
-    heading.Font = Enum.Font.GothamMedium
-    heading.Text = title
-    heading.TextColor3 = Color3.fromRGB(151, 155, 148)
-    heading.TextSize = 11
-    heading.TextXAlignment = Enum.TextXAlignment.Left
-    heading.Parent = card
-
-    local mainValue = Instance.new("TextLabel")
-    mainValue.BackgroundTransparency = 1
-    mainValue.Position = UDim2.fromOffset(13, 76)
-    mainValue.Size = UDim2.new(1, -26, 0, 34)
-    mainValue.Font = Enum.Font.GothamBold
-    mainValue.Text = value
-    mainValue.TextColor3 = Color3.fromRGB(246, 247, 243)
-    mainValue.TextSize = 25
-    mainValue.TextXAlignment = Enum.TextXAlignment.Left
-    mainValue.Parent = card
-
-    local sub = Instance.new("TextLabel")
-    sub.BackgroundTransparency = 1
-    sub.Position = UDim2.fromOffset(13, 111)
-    sub.Size = UDim2.new(1, -26, 0, 18)
-    sub.Font = Enum.Font.Gotham
-    sub.Text = detail
-    sub.TextColor3 = Color3.fromRGB(177, 255, 67)
-    sub.TextSize = 10
-    sub.TextXAlignment = Enum.TextXAlignment.Left
-    sub.Parent = card
-    return card
-end
-
--- Three compact metric cards, like the top row in the reference image.
-local metrics = createGrid(Overview, 3, 145, 12)
-makeCard(metrics, "Active features", "activity", "12", "+3 this session", 1)
-makeCard(metrics, "Players nearby", "users", tostring(#game:GetService("Players"):GetPlayers()), "Players in this server", 2)
-makeCard(metrics, "Session status", "activity", "Live", "All systems operational", 3)
-
--- Two larger panels under the metrics.
-local panels = createGrid(Overview, 2, 220, 12)
-makeCard(panels, "Activity overview", "chart-line", " ", "Session activity", 1)
-makeCard(panels, "Feature distribution", "chart-pie", " ", "Movement 45%   Visuals 35%   Utility 20%", 2)
-
--- Player tab
-local PlayerTab = Window:CreateTab({ Name = "Player", Icon = "user-round" })
-local Movement = PlayerTab:CreateSection("Movement")
-Movement:CreateSlider({
-    Name = "Walk speed", Min = 16, Max = 150, Default = 16,
-    Callback = function(value)
-        local character = game:GetService("Players").LocalPlayer.Character
-        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-        if humanoid then humanoid.WalkSpeed = value end
-    end,
+-- Tarjetas Bento del Dashboard
+local QuickSection = DashboardTab:AddSection({
+    Title = "Quick Actions",
+    Subtitle = "Core toggles & client utilities",
+    Icon = "sparkles",
+    Side = "Left",
 })
-Movement:CreateSlider({
-    Name = "Jump power", Min = 50, Max = 200, Default = 50,
-    Callback = function(value)
-        local character = game:GetService("Players").LocalPlayer.Character
-        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-        if humanoid then humanoid.UseJumpPower = true; humanoid.JumpPower = value end
+
+QuickSection:AddToggle({
+    Title = "Anti-AFK Protection",
+    Description = "Prevents idle kick after 20 minutes",
+    Default = true,
+    Flag = "AntiAFK",
+    Callback = function(v)
+        Uranium:Notify({
+            Title = "Anti-AFK",
+            Content = v and "Enabled protection." or "Disabled protection.",
+            Type = v and "Success" or "Info",
+            Duration = 2,
+        })
     end,
 })
 
--- Settings tab
-local Settings = Window:CreateTab({ Name = "Settings", Icon = "settings" })
-local Interface = Settings:CreateSection("Interface")
-Interface:CreateToggle({
-    Name = "Example setting", Default = true,
-    Callback = function(value) print("Setting:", value) end,
+QuickSection:AddToggle({
+    Title = "Auto-Farm Loop",
+    Description = "Toggle with keybind or switch",
+    Default = false,
+    Keybind = Enum.KeyCode.G,
+    Flag = "AutoFarm",
 })
-Interface:CreateInput({
-    Name = "Custom value", Placeholder = "Type something...",
-    Callback = function(value) print("Input:", value) end,
+
+QuickSection:AddButton({
+    Title = "Test Notification",
+    Icon = "bell",
+    Style = "Primary",
+    Callback = function()
+        Uranium:Notify({
+            Title = "Uranium Active",
+            Content = "All modules loaded with zero errors.",
+            Type = "Success",
+            Duration = 3,
+        })
+    end,
 })
-Interface:CreateButton({
-    Name = "Close Uranium",
-    Callback = function() Window:Destroy() end,
+
+local PerfSection = DashboardTab:AddSection({
+    Title = "Session Telemetry",
+    Subtitle = "Live client breakdown",
+    Icon = "bar-chart-2",
+    Side = "Right",
+})
+
+local MemoryBar = PerfSection:AddProgress({
+    Title = "Script Efficiency",
+    Value = 94,
+    Max = 100,
+    Suffix = "%",
+})
+
+PerfSection:AddParagraph({
+    Title = "Uranium v2.0",
+    Content = "Usa la barra superior 'Search anything' para filtrar cualquier control en tiempo real, o arrastra la ventana desde el sidebar izquierdo.",
+})
+
+-- ============================================================================
+-- COMBAT TAB
+-- ============================================================================
+local AimSec = CombatTab:AddSection({
+    Title = "Targeting",
+    Icon = "target",
+    Side = "Left",
+    Glow = true,
+})
+
+AimSec:AddToggle({ Title = "Silent Aim", Flag = "SilentAim", Keybind = Enum.KeyCode.Q })
+AimSec:AddSlider({ Title = "FOV Radius", Min = 20, Max = 400, Default = 120, Suffix = "px", Flag = "FovSize" })
+AimSec:AddDropdown({
+    Title = "Target Part",
+    Values = { "Head", "HumanoidRootPart", "UpperTorso", "Closest" },
+    Default = "Head",
+    Flag = "TargetPart",
+})
+
+local HitboxSec = CombatTab:AddSection({
+    Title = "Filters",
+    Icon = "shield",
+    Side = "Right",
+})
+
+HitboxSec:AddDropdown({
+    Title = "Checks",
+    Values = { "Team Check", "Wall Check", "Forcefield Check", "Alive Check" },
+    Default = { "Team Check", "Alive Check" },
+    Multi = true,
+    Flag = "CombatChecks",
+})
+
+HitboxSec:AddKeybind({
+    Title = "Triggerbot Key",
+    Default = Enum.KeyCode.E,
+    Mode = "Hold",
+    Flag = "TriggerKey",
+})
+
+-- ============================================================================
+-- MOVEMENT TAB
+-- ============================================================================
+local MoveSec = PlayerTab:AddSection({ Title = "Character Physics", Icon = "zap", Side = "Full" })
+MoveSec:AddSlider({
+    Title = "WalkSpeed",
+    Min = 16,
+    Max = 200,
+    Default = 16,
+    Suffix = " ws",
+    Flag = "WalkSpeed",
+    Callback = function(v)
+        local char = Players.LocalPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum then hum.WalkSpeed = v end
+    end,
+})
+MoveSec:AddSlider({
+    Title = "JumpPower",
+    Min = 50,
+    Max = 250,
+    Default = 50,
+    Suffix = " jp",
+    Flag = "JumpPower",
+    Callback = function(v)
+        local char = Players.LocalPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum then
+            hum.UseJumpPower = true
+            hum.JumpPower = v
+        end
+    end,
+})
+
+-- ============================================================================
+-- VISUALS TAB
+-- ============================================================================
+local EspSec = VisualsTab:AddSection({ Title = "ESP Settings", Icon = "eye", Side = "Left" })
+EspSec:AddToggle({ Title = "Enable ESP", Default = false, Flag = "EspEnabled" })
+EspSec:AddColorPicker({ Title = "Accent Color", Default = Color3.fromRGB(163, 230, 53), Flag = "EspColor" })
+EspSec:AddInput({ Title = "Custom Tag", Placeholder = "Enter prefix...", Flag = "EspTag" })
+
+-- ============================================================================
+-- SETTINGS TAB
+-- ============================================================================
+local SysSec = SettingsTab:AddSection({ Title = "Interface", Icon = "sliders", Side = "Full" })
+SysSec:AddButton({
+    Title = "Unload Uranium UI",
+    Icon = "trash-2",
+    Style = "Danger",
+    Callback = function()
+        Window:Unload()
+    end,
 })
