@@ -72,7 +72,19 @@ local function icon(parent, name, icons, color, size)
         return new("ImageLabel", { BackgroundTransparency = 1, Image = asset, ImageColor3 = color,
             Size = UDim2.fromOffset(size or 16, size or 16), ScaleType = Enum.ScaleType.Fit }, parent)
     end
-    local fallback = label(parent, "·", 22, color, Enum.Font.GothamMedium)
+    -- Compact built-in glyph set keeps navigation readable without requiring
+    -- users to upload icon assets first. Custom Lucide image assets still override these.
+    local glyphs = {
+        ["layout-dashboard"] = "▦", ["house"] = "⌂", ["home"] = "⌂",
+        ["chart-no-axes-combined"] = "⌁", ["chart-line"] = "⌁",
+        ["file-text"] = "▤", ["files"] = "▤", ["lightbulb"] = "✧",
+        ["settings"] = "⚙", ["sliders-horizontal"] = "☷",
+        ["plug"] = "⌁", ["circle-help"] = "?", ["user-round"] = "◉",
+        ["users"] = "♧", ["terminal"] = ">_", ["code"] = "</>",
+        ["shield"] = "⬡", ["zap"] = "ϟ", ["circle"] = "○",
+        ["search"] = "⌕", ["activity"] = "⌁", ["package"] = "▣",
+    }
+    local fallback = label(parent, glyphs[name] or "◇", 15, color, Enum.Font.GothamMedium)
     fallback.TextXAlignment = Enum.TextXAlignment.Center
     fallback.Size = UDim2.fromOffset(size or 16, size or 16)
     return fallback
@@ -200,7 +212,13 @@ function Uranium:CreateTab(options)
     tab.Button, tab.Label, tab.IconObject, tab.Page = button, name, img, page
     table.insert(self.Tabs, tab)
     button.MouseButton1Click:Connect(function() self:SelectTab(tab) end)
-    hover(button, T.Sidebar, T.Hover)
+    -- Keep the selected white pill selected after the pointer leaves it.
+    button.MouseEnter:Connect(function()
+        if self.ActiveTab ~= tab then animate(button, { BackgroundColor3 = T.Hover }) end
+    end)
+    button.MouseLeave:Connect(function()
+        if self.ActiveTab ~= tab then animate(button, { BackgroundColor3 = T.Sidebar }) end
+    end)
     if #self.Tabs == 1 or options.Selected then self:SelectTab(tab) end
     return setmetatable(tab, { __index = Uranium.Tab })
 end
@@ -215,8 +233,12 @@ function Uranium:SelectTab(tab)
         local active = item == tab
         item.Page.Visible = active
         item.Button.BackgroundColor3 = active and self.Theme.Text or self.Theme.Sidebar
-        item.Label.TextColor3 = active and self.Theme.Background or self.Theme.Muted
-        if item.IconObject:IsA("ImageLabel") then item.IconObject.ImageColor3 = active and self.Theme.Background or self.Theme.Muted end
+        item.Label.TextColor3 = active and self.Theme.Background or self.Theme.Text
+        if item.IconObject:IsA("ImageLabel") then
+            item.IconObject.ImageColor3 = active and self.Theme.Background or self.Theme.Muted
+        else
+            item.IconObject.TextColor3 = active and self.Theme.Background or self.Theme.Muted
+        end
     end
 end
 
