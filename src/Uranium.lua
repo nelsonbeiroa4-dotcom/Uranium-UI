@@ -255,6 +255,87 @@ function Uranium:SelectTab(tab)
     end
 end
 
+Uranium.Grid = {}
+function Uranium.Tab:CreateGrid(options)
+    options = options or {}
+    local columns = math.max(1, options.Columns or 3)
+    local gap = options.Gap or 12
+    local cellHeight = options.CellHeight or 132
+    local holder = new("Frame", { Name = "DashboardGrid", BackgroundTransparency = 1,
+        Size = UDim2.new(1, 0, 0, 0) }, self.Page)
+    local layout = new("UIGridLayout", {
+        SortOrder = Enum.SortOrder.LayoutOrder,
+        CellPadding = UDim2.fromOffset(gap, gap),
+        CellSize = UDim2.new(1 / columns, -gap * (columns - 1) / columns, 0, cellHeight),
+    }, holder)
+    local function resize()
+        holder.Size = UDim2.new(1, 0, 0, layout.AbsoluteContentSize.Y)
+    end
+    layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(resize)
+    task.defer(resize)
+    return setmetatable({ Tab = self, Holder = holder, Columns = columns, CellHeight = cellHeight }, { __index = Uranium.Grid })
+end
+
+local function cardBase(parent, theme, title, iconName)
+    local card = new("Frame", { BackgroundColor3 = theme.Surface, BorderSizePixel = 0,
+        ClipsDescendants = true }, parent)
+    round(card, 13); outline(card, theme.Border, .48)
+    if iconName then
+        local iconBack = new("Frame", { BackgroundColor3 = theme.Raised, Position = UDim2.fromOffset(13, 13),
+            Size = UDim2.fromOffset(30, 30), BorderSizePixel = 0 }, card)
+        round(iconBack, 9)
+        local img = icon(iconBack, iconName, nil, theme.Text, 16)
+        img.AnchorPoint = Vector2.new(.5, .5); img.Position = UDim2.fromScale(.5, .5)
+    end
+    if title then
+        local heading = label(card, title, 11, theme.Muted, Enum.Font.GothamMedium)
+        heading.Position = UDim2.fromOffset(14, 53)
+        heading.Size = UDim2.new(1, -28, 0, 18)
+    end
+    return card
+end
+
+function Uranium.Grid:CreateMetricCard(options)
+    options = options or {}
+    local T = self.Tab.Window.Theme
+    local card = cardBase(self.Holder, T, options.Title or "Metric", options.Icon)
+    local value = label(card, options.Value or "0", options.ValueSize or 25, T.Text, Enum.Font.GothamBold)
+    value.Position = UDim2.fromOffset(14, 76)
+    value.Size = UDim2.new(1, -28, 0, 31)
+    local trendText = options.Trend or ""
+    if trendText ~= "" then
+        local trend = label(card, trendText, 10, options.TrendColor or T.Accent, Enum.Font.GothamSemibold)
+        trend.Position = UDim2.fromOffset(14, 108)
+        trend.Size = UDim2.new(1, -28, 0, 16)
+    end
+    if options.Description then
+        local desc = label(card, options.Description, 9, T.Subtle)
+        desc.Position = UDim2.new(0, 14, 1, -22)
+        desc.Size = UDim2.new(1, -28, 0, 14)
+    end
+    return { Frame = card, Value = value }
+end
+
+function Uranium.Grid:CreateCard(options)
+    options = options or {}
+    local T = self.Tab.Window.Theme
+    local card = cardBase(self.Holder, T, options.Title or "Panel", options.Icon)
+    if options.Value then
+        local value = label(card, options.Value, 22, T.Text, Enum.Font.GothamBold)
+        value.Position = UDim2.fromOffset(14, 78)
+        value.Size = UDim2.new(1, -28, 0, 30)
+    end
+    if options.Description then
+        local desc = label(card, options.Description, 10, T.Muted)
+        desc.Position = UDim2.fromOffset(14, options.Value and 112 or 82)
+        desc.Size = UDim2.new(1, -28, 0, 36)
+        desc.TextWrapped = true
+        desc.TextYAlignment = Enum.TextYAlignment.Top
+    end
+    if options.Build then task.spawn(options.Build, card, T) end
+    return card
+end
+
 Uranium.Tab = {}
 function Uranium.Tab:CreateSection(title)
     local T = self.Window.Theme
