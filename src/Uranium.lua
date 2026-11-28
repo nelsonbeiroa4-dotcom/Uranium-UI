@@ -1,6 +1,7 @@
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local CoreGui = game:GetService("CoreGui")
 
@@ -15,7 +16,7 @@ if GlobalEnv.__URANIUM_ACTIVE and type(GlobalEnv.__URANIUM_ACTIVE.Unload) == "fu
 end
 
 local Uranium = {
-    Version = "2.2.0",
+    Version = "2.3.0",
     Flags = {},
     _ThemeBindings = {},
     Theme = {
@@ -50,7 +51,7 @@ local Uranium = {
 }
 
 -- ============================================================================
--- LIVE THEME ENGINE (Used by ThemeManager)
+-- LIVE THEME ENGINE
 -- ============================================================================
 local function DarkenColor(c, factor)
     return Color3.new(
@@ -73,7 +74,6 @@ function Uranium:_BindThemeCallback(obj, fn)
 end
 
 function Uranium:UpdateTheme()
-    -- Derive companion accent shades automatically
     local accent = self.Theme.Accent
     self.Theme.AccentGlow = BlendColor(accent, Color3.fromRGB(0, 0, 0), 0.12)
     self.Theme.AccentDark = BlendColor(accent, self.Theme.CardBg, 0.72)
@@ -101,7 +101,6 @@ function Uranium:ApplyTheme(newTheme)
             self.Theme[k] = v
         end
     end
-    -- Auto-derive secondary surfaces when core colors are updated
     if newTheme.CardBg and not newTheme.CardHover then
         self.Theme.CardHover = BlendColor(newTheme.CardBg, Color3.fromRGB(255, 255, 255), 0.04)
     end
@@ -124,7 +123,7 @@ function Uranium:ApplyTheme(newTheme)
 end
 
 -- ============================================================================
--- LUCIDE ICONS LOADER (Direct Spritesheet + Fluent Assets Fallback)
+-- LUCIDE ICONS LOADER
 -- ============================================================================
 local LucideDirect = nil
 local DirectAttempted = false
@@ -360,7 +359,6 @@ end
 local function AddCardGlow(cardFrame, cardStroke, cornerRadius)
     local radius = math.max((cornerRadius or 14) - 1, 4)
 
-    -- Inset 1px inside card borders so rounded corners never overlap the stroke
     local glowLayer = Create("Frame", {
         Name = "GlowOverlay",
         BackgroundColor3 = Uranium.Theme.AccentGlow,
@@ -693,7 +691,8 @@ function Uranium:CreateWindow(config)
     local windowTitle = config.Title or "Uranium"
     local toggleKey = config.ToggleKey or Enum.KeyCode.RightControl
     local defaultSize = config.Size or UDim2.fromOffset(900, 565)
-    local logoAsset = config.Logo or config.Icon -- Accepts Roblox Asset ID (number or "rbxassetid://...")
+    local logoAsset = config.Logo or config.Icon
+    local unlockMouse = config.UnlockMouse ~= false
     local sidebarExpandedW = 216
     local sidebarCollapsedW = 64
     local sidebarCollapsed = false
@@ -710,11 +709,12 @@ function Uranium:CreateWindow(config)
         ResetOnSpawn = false,
         ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
         IgnoreGuiInset = true,
+        DisplayOrder = 100,
         Parent = GetSafeGuiParent(),
     })
     Uranium._ScreenGui = ScreenGui
 
-    -- Transparent Root Wrapper (fixes ZIndexBehavior.Sibling shadow overlap on corners!)
+    -- Transparent Root Wrapper (keeps DropShadow strictly behind WindowSurface)
     local MainFrame = Create("Frame", {
         Name = "MainFrame",
         BackgroundTransparency = 1,
@@ -726,7 +726,6 @@ function Uranium:CreateWindow(config)
         Parent = ScreenGui,
     })
 
-    -- Ambient drop shadow sits strictly BEHIND WindowSurface (ZIndex 1 < ZIndex 2)
     Create("ImageLabel", {
         Name = "DropShadow",
         BackgroundTransparency = 1,
@@ -742,11 +741,16 @@ function Uranium:CreateWindow(config)
         Parent = MainFrame,
     })
 
-    -- Visible Rounded Window Body
-    local WindowSurface = Create("Frame", {
+    -- Visible Window Body is a TextButton (Active + Modal) -> blocks game clicks & unlocks cursor!
+    local WindowSurface = Create("TextButton", {
         Name = "WindowSurface",
         BackgroundColor3 = Uranium.Theme.WindowBg,
         Size = UDim2.fromScale(1, 1),
+        Text = "",
+        AutoButtonColor = false,
+        Active = true,
+        Modal = unlockMouse,
+        Selectable = false,
         ClipsDescendants = false,
         ZIndex = 2,
         Parent = MainFrame,
@@ -763,13 +767,57 @@ function Uranium:CreateWindow(config)
     Tween(UIScale, 0.25, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 
     -- ========================================================================
-    -- FIXED LEFT SIDEBAR (Floating Inset Panel - Draggable Only)
+    -- CURSOR LOCK / UNLOCK MANAGER (Free visible cursor while open, restored on hide/close)
     -- ========================================================================
-    local Sidebar = Create("Frame", {
+    local savedMouseBehavior = UserInputService.MouseBehavior
+    local savedMouseIcon = UserInputService.MouseIconEnabled
+
+    local function ApplyCursorState(open)
+        if not unlockMouse then return end
+        if open then
+            savedMouseBehavior = UserInputService.MouseBehavior
+            savedMouseIcon = UserInputService.MouseIconEnabled
+            WindowSurface.Modal = true
+            UserInputService.MouseIconEnabled = true
+            UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+        else
+            WindowSurface.Modal = false
+            pcall(function()
+                UserInputService.MouseBehavior = savedMouseBehavior
+                UserInputService.MouseIconEnabled = savedMouseIcon
+            end)
+        end
+    end
+
+    if unlockMouse then
+        ApplyCursorState(true)
+        Track(RunService.RenderStepped:Connect(function()
+            if isVisible and MainFrame and MainFrame.Visible then
+                if not WindowSurface.Modal then
+                    WindowSurface.Modal = true
+                end
+                if not UserInputService.MouseIconEnabled then
+                    UserInputService.MouseIconEnabled = true
+                end
+                if UserInputService.MouseBehavior ~= Enum.MouseBehavior.Default then
+                    UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+                end
+            end
+        end))
+    end
+
+    -- ========================================================================
+    -- FIXED LEFT SIDEBAR (TextButton sink -> blocks clicks & drags smoothly)
+    -- ========================================================================
+    local Sidebar = Create("TextButton", {
         Name = "Sidebar",
         BackgroundColor3 = Uranium.Theme.SidebarBg,
         Position = UDim2.fromOffset(10, 10),
         Size = UDim2.new(0, sidebarExpandedW, 1, -20),
+        Text = "",
+        AutoButtonColor = false,
+        Active = true,
+        Selectable = false,
         ClipsDescendants = true,
         ZIndex = 5,
         Parent = WindowSurface,
@@ -779,7 +827,6 @@ function Uranium:CreateWindow(config)
     Uranium:_BindTheme(Sidebar, "BackgroundColor3", "SidebarBg")
     Uranium:_BindTheme(SidebarStroke, "Color", "SidebarStroke")
 
-    -- Sidebar Brand Header
     local BrandHeader = Create("Frame", {
         Name = "BrandHeader",
         BackgroundTransparency = 1,
@@ -788,7 +835,6 @@ function Uranium:CreateWindow(config)
         Parent = Sidebar,
     })
 
-    -- Brand Logo (Supports Roblox Image Asset like Obsidian OR Lucide fallback)
     local BrandBadge
     local parsedLogo, isRawLogo = NormalizeIconName(logoAsset)
 
@@ -888,7 +934,6 @@ function Uranium:CreateWindow(config)
     })
     ApplyIcon(CollapseIcon, "panel-left", Uranium.Theme.TextSecondary)
 
-    -- Sidebar Tabs Scroll Area
     local SidebarScroll = Create("ScrollingFrame", {
         Name = "TabScroll",
         BackgroundTransparency = 1,
@@ -899,6 +944,7 @@ function Uranium:CreateWindow(config)
         CanvasSize = UDim2.new(0, 0, 0, 0),
         ScrollBarThickness = 2,
         ScrollBarImageColor3 = Color3.fromRGB(65, 70, 65),
+        Active = true,
         ZIndex = 6,
         Parent = Sidebar,
     }, {
@@ -1029,9 +1075,8 @@ function Uranium:CreateWindow(config)
     })
     ApplyIcon(UserMoreIcon, "more-vertical", Uranium.Theme.TextMuted)
 
-    -- Account / Game State + Cached Assets
     local FooterState = {
-        Mode = "User", -- "User" | "Game"
+        Mode = "User",
         CensorName = false,
         CensorId = false,
         UserThumb = "",
@@ -1082,14 +1127,16 @@ function Uranium:CreateWindow(config)
         end
     end)
 
-    -- Popover Menu (Child of WindowSurface with ZIndex 60 so it never clips!)
-    local AccountMenu = Create("Frame", {
+    local AccountMenu = Create("TextButton", {
         Name = "AccountPopover",
         BackgroundColor3 = Uranium.Theme.CardBg,
         Position = UDim2.new(0, 16, 1, -86),
         AnchorPoint = Vector2.new(0, 1),
         Size = UDim2.fromOffset(204, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
+        Text = "",
+        AutoButtonColor = false,
+        Active = true,
         Visible = false,
         ZIndex = 60,
         Parent = WindowSurface,
@@ -1220,32 +1267,22 @@ function Uranium:CreateWindow(config)
     end
 
     AddPopoverHeader("DISPLAY MODE", 1)
-    AddPopoverOption("User Profile", "user", 2, function()
-        return FooterState.Mode == "User"
-    end, function()
+    AddPopoverOption("User Profile", "user", 2, function() return FooterState.Mode == "User" end, function()
         FooterState.Mode = "User"
     end)
-    AddPopoverOption("Current Game", "gamepad-2", 3, function()
-        return FooterState.Mode == "Game"
-    end, function()
+    AddPopoverOption("Current Game", "gamepad-2", 3, function() return FooterState.Mode == "Game" end, function()
         FooterState.Mode = "Game"
     end)
 
     AddPopoverDivider(4)
     AddPopoverHeader("PRIVACY / CENSOR", 5)
-    AddPopoverOption("Censor Name", "eye-off", 6, function()
-        return FooterState.CensorName
-    end, function()
+    AddPopoverOption("Censor Name", "eye-off", 6, function() return FooterState.CensorName end, function()
         FooterState.CensorName = not FooterState.CensorName
     end)
-    AddPopoverOption("Censor ID", "hash", 7, function()
-        return FooterState.CensorId
-    end, function()
+    AddPopoverOption("Censor ID", "hash", 7, function() return FooterState.CensorId end, function()
         FooterState.CensorId = not FooterState.CensorId
     end)
-    AddPopoverOption("Censor Both", "shield", 8, function()
-        return FooterState.CensorName and FooterState.CensorId
-    end, function()
+    AddPopoverOption("Censor Both", "shield", 8, function() return FooterState.CensorName and FooterState.CensorId end, function()
         local target = not (FooterState.CensorName and FooterState.CensorId)
         FooterState.CensorName = target
         FooterState.CensorId = target
@@ -1281,7 +1318,6 @@ function Uranium:CreateWindow(config)
         end
     end)
 
-    -- Close account popover when clicking outside it
     Track(UserInputService.InputBegan:Connect(function(inp)
         if AccountMenu.Visible and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then
             local pos = inp.Position
@@ -1307,10 +1343,14 @@ function Uranium:CreateWindow(config)
         Parent = WindowSurface,
     })
 
-    local TopBar = Create("Frame", {
+    local TopBar = Create("TextButton", {
         Name = "TopBar",
         BackgroundTransparency = 1,
         Size = UDim2.new(1, 0, 0, 52),
+        Text = "",
+        AutoButtonColor = false,
+        Active = true,
+        Selectable = false,
         ZIndex = 6,
         Parent = Workspace,
     })
@@ -1349,11 +1389,11 @@ function Uranium:CreateWindow(config)
         }),
     })
 
-    -- Search Pill
     local SearchPill = Create("Frame", {
         Name = "SearchPill",
         BackgroundColor3 = Uranium.Theme.CardBg,
         Size = UDim2.fromOffset(224, 36),
+        Active = true,
         LayoutOrder = 1,
         ZIndex = 7,
         Parent = TopRight,
@@ -1549,8 +1589,13 @@ function Uranium:CreateWindow(config)
 
         if isVisible then
             MainFrame.Visible = true
+            ApplyCursorState(true)
             Tween(UIScale, 0.22, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+            if Window._ActiveTab and Window._ActiveTab._SyncColumns then
+                task.defer(Window._ActiveTab._SyncColumns)
+            end
         else
+            ApplyCursorState(false)
             Tween(UIScale, 0.16, { Scale = 0.94 }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
             task.delay(0.16, function()
                 if not isVisible and MainFrame then
@@ -1561,6 +1606,8 @@ function Uranium:CreateWindow(config)
     end
 
     function Window:Unload()
+        isVisible = false
+        ApplyCursorState(false)
         for _, conn in ipairs(Connections) do
             pcall(function() conn:Disconnect() end)
         end
@@ -1576,6 +1623,9 @@ function Uranium:CreateWindow(config)
     CreateTopIconButton("refresh-cw", 2, "Accent", function()
         SearchBox.Text = ""
         Window:_NotifyModulesChanged()
+        if Window._ActiveTab and Window._ActiveTab._SyncColumns then
+            Window._ActiveTab._SyncColumns()
+        end
         if config.OnRefresh then
             task.spawn(config.OnRefresh)
         end
@@ -1601,7 +1651,6 @@ function Uranium:CreateWindow(config)
         Window:Unload()
     end)
 
-    -- Global Keybind Listener
     Track(UserInputService.InputBegan:Connect(function(input, gameProcessed)
         if gameProcessed then return end
         local key = input.KeyCode ~= Enum.KeyCode.Unknown and input.KeyCode or input.UserInputType
@@ -1626,7 +1675,6 @@ function Uranium:CreateWindow(config)
         end
     end))
 
-    -- Sidebar Collapse Animation
     local function SetSidebarCollapsed(state)
         sidebarCollapsed = state
         AccountMenu.Visible = false
@@ -1663,7 +1711,6 @@ function Uranium:CreateWindow(config)
         SetSidebarCollapsed(not sidebarCollapsed)
     end)
 
-    -- Live Search Filter
     local function ApplySearchFilter()
         local query = string.lower(SearchBox.Text or "")
         ClearSearchBtn.Visible = query ~= ""
@@ -1690,6 +1737,10 @@ function Uranium:CreateWindow(config)
 
         for _, statRow in ipairs(active._StatRows) do
             statRow.Visible = (query == "")
+        end
+
+        if active._SyncColumns then
+            task.defer(active._SyncColumns)
         end
     end
 
@@ -1737,6 +1788,10 @@ function Uranium:CreateWindow(config)
         Window._ActiveTab = tabObj
         PageTitle.Text = tabObj._PageTitle
         ApplySearchFilter()
+        if tabObj._SyncColumns then
+            tabObj._SyncColumns()
+            task.defer(tabObj._SyncColumns)
+        end
     end
 
     Uranium:_BindThemeCallback(Sidebar, function()
@@ -1812,6 +1867,7 @@ function Uranium:CreateWindow(config)
             CanvasSize = UDim2.new(0, 0, 0, 0),
             ScrollBarThickness = 3,
             ScrollBarImageColor3 = Color3.fromRGB(68, 74, 68),
+            Active = true,
             Visible = false,
             ZIndex = 5,
             Parent = PagesHolder,
@@ -1890,6 +1946,7 @@ function Uranium:CreateWindow(config)
             _LeftCount = 0,
             _RightCount = 0,
             _FullOrder = 30,
+            _SyncColumns = SyncColumnsHeight,
         }
 
         tabBtn.MouseEnter:Connect(function()
@@ -1942,10 +1999,14 @@ function Uranium:CreateWindow(config)
 
             function StatRow:AddStat(sConfig)
                 sConfig = sConfig or {}
-                local card = Create("Frame", {
+                local card = Create("TextButton", {
                     Name = "StatCard",
                     BackgroundColor3 = Uranium.Theme.CardBg,
                     Size = UDim2.new(1, 0, 1, 0),
+                    Text = "",
+                    AutoButtonColor = false,
+                    Active = true,
+                    Selectable = false,
                     ClipsDescendants = true,
                     ZIndex = 6,
                     Parent = rowFrame,
@@ -2065,8 +2126,6 @@ function Uranium:CreateWindow(config)
                         return Uranium.Theme.Negative
                     elseif bType == "Warning" then
                         return Uranium.Theme.Warning
-                    elseif bType == "Accent" then
-                        return Uranium.Theme.Accent
                     end
                     return Uranium.Theme.Accent
                 end
@@ -2124,7 +2183,6 @@ function Uranium:CreateWindow(config)
                 return StatObj
             end
 
-            -- Built-in Live Active Modules KPI Card
             function StatRow:AddActiveModulesStat(sConfig)
                 sConfig = sConfig or {}
                 local stat = StatRow:AddStat({
@@ -2189,11 +2247,15 @@ function Uranium:CreateWindow(config)
                 end
             end
 
-            local card = Create("Frame", {
+            local card = Create("TextButton", {
                 Name = "Section_" .. secTitle,
                 BackgroundColor3 = Uranium.Theme.CardBg,
                 Size = UDim2.new(1, 0, 0, 0),
                 AutomaticSize = Enum.AutomaticSize.Y,
+                Text = "",
+                AutoButtonColor = false,
+                Active = true,
+                Selectable = false,
                 ClipsDescendants = true,
                 LayoutOrder = (side == "Full") and Tab._FullOrder or (#Tab._Sections + 1),
                 ZIndex = 6,
@@ -2330,6 +2392,7 @@ function Uranium:CreateWindow(config)
                 _Order = 10,
             }
             table.insert(Tab._Sections, Section)
+            task.defer(SyncColumnsHeight)
 
             local function RegisterItem(frame, searchText)
                 Section._Order += 1
@@ -2338,10 +2401,11 @@ function Uranium:CreateWindow(config)
                     Frame = frame,
                     SearchText = string.lower(searchText or ""),
                 })
+                task.defer(SyncColumnsHeight)
             end
 
             -- ================================================================
-            -- CONTROL: TOGGLE (Auto-tracked by Active Modules)
+            -- CONTROL: TOGGLE
             -- ================================================================
             function Section:AddToggle(cfg)
                 cfg = cfg or {}
@@ -2680,7 +2744,7 @@ function Uranium:CreateWindow(config)
             end
 
             -- ================================================================
-            -- CONTROL: DROPDOWN (Single & Multi-Select)
+            -- CONTROL: DROPDOWN
             -- ================================================================
             function Section:AddDropdown(cfg)
                 cfg = cfg or {}
@@ -2855,12 +2919,14 @@ function Uranium:CreateWindow(config)
                                 opened = false
                                 tray.Visible = false
                                 Tween(chevron, 0.16, { Rotation = 0 })
+                                task.defer(SyncColumnsHeight)
                                 if callback then task.spawn(callback, selected) end
                             end
                         end)
 
                         table.insert(optionButtons, optBtn)
                     end
+                    task.defer(SyncColumnsHeight)
                 end
 
                 Uranium:_BindThemeCallback(container, RebuildOptions)
@@ -2900,6 +2966,7 @@ function Uranium:CreateWindow(config)
                     opened = not opened
                     tray.Visible = opened
                     Tween(chevron, 0.18, { Rotation = opened and 180 or 0 })
+                    task.defer(SyncColumnsHeight)
                 end)
 
                 UpdateDisplay()
@@ -3253,7 +3320,7 @@ function Uranium:CreateWindow(config)
             end
 
             -- ================================================================
-            -- CONTROL: COLOR PICKER (Inline Expandable HSV + Hex)
+            -- CONTROL: COLOR PICKER
             -- ================================================================
             function Section:AddColorPicker(cfg)
                 cfg = cfg or {}
@@ -3491,6 +3558,7 @@ function Uranium:CreateWindow(config)
                 topRow.MouseButton1Click:Connect(function()
                     opened = not opened
                     pickerBody.Visible = opened
+                    task.defer(SyncColumnsHeight)
                 end)
 
                 if cfg.Flag then
@@ -3678,6 +3746,7 @@ function Uranium:CreateWindow(config)
                 Uranium:_BindTheme(div, "BackgroundColor3", "CardStroke")
                 Section._Order += 1
                 div.LayoutOrder = Section._Order
+                task.defer(SyncColumnsHeight)
                 return div
             end
 
