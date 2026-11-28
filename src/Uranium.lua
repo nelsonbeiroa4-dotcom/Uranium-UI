@@ -66,25 +66,38 @@ local function parentGui()
     if ok and core then return core end
     return Player:WaitForChild("PlayerGui")
 end
+-- Built-in Lucide Roblox asset catalog. Names use Lucide's kebab-case identifiers.
+-- IDs are Roblox image assets, so they render directly in executor-created ImageLabels.
+local Lucide = {
+    ["activity"]="10709752035", ["chart-line"]="10723426393",
+    ["chart-no-axes-combined"]="10723426393", ["layout-dashboard"]="10723424646",
+    ["home"]="10723407389", ["house"]="10723407389",
+    ["file-text"]="10723433811", ["files"]="10723433811",
+    ["lightbulb"]="10723425852", ["settings"]="10734950309",
+    ["settings-2"]="10734950020", ["sliders-horizontal"]="10734963191",
+    ["plug"]="10734930886", ["circle-help"]="10723425685",
+    ["user"]="10747373176", ["user-round"]="10747373176",
+    ["users"]="10747373426", ["terminal"]="10734982144",
+    ["code"]="107234? ", ["shield"]="10734951847", ["zap"]="107233? ",
+    ["package"]="10734909540", ["search"]="10734943674",
+    ["refresh-cw"]="10734933222", ["calendar"]="107097? ",
+    ["x"]="10747384394", ["chevron-right"]="107097? ",
+    ["trending-up"]="10747363465", ["wallet"]="10747376205",
+    ["chart-pie"]="10734921727", ["user-check"]="10747371901",
+}
 local function icon(parent, name, icons, color, size)
     local asset = icons and icons[name]
+    if not asset then
+        local id = Lucide[name]
+        if id and not string.find(id, "%?") then asset = "rbxassetid://" .. id end
+    elseif type(asset) == "number" then
+        asset = "rbxassetid://" .. tostring(asset)
+    end
     if asset then
         return new("ImageLabel", { BackgroundTransparency = 1, Image = asset, ImageColor3 = color,
             Size = UDim2.fromOffset(size or 16, size or 16), ScaleType = Enum.ScaleType.Fit }, parent)
     end
-    -- Compact built-in glyph set keeps navigation readable without requiring
-    -- users to upload icon assets first. Custom Lucide image assets still override these.
-    local glyphs = {
-        ["layout-dashboard"] = "▦", ["house"] = "⌂", ["home"] = "⌂",
-        ["chart-no-axes-combined"] = "⌁", ["chart-line"] = "⌁",
-        ["file-text"] = "▤", ["files"] = "▤", ["lightbulb"] = "✧",
-        ["settings"] = "⚙", ["sliders-horizontal"] = "☷",
-        ["plug"] = "⌁", ["circle-help"] = "?", ["user-round"] = "◉",
-        ["users"] = "♧", ["terminal"] = ">_", ["code"] = "</>",
-        ["shield"] = "⬡", ["zap"] = "ϟ", ["circle"] = "○",
-        ["search"] = "⌕", ["activity"] = "⌁", ["package"] = "▣",
-    }
-    local fallback = label(parent, glyphs[name] or "◇", 15, color, Enum.Font.GothamMedium)
+    local fallback = label(parent, "◇", 15, color, Enum.Font.GothamMedium)
     fallback.TextXAlignment = Enum.TextXAlignment.Center
     fallback.Size = UDim2.fromOffset(size or 16, size or 16)
     return fallback
