@@ -1,3 +1,6 @@
+local Watermark   = loadstring(game:HttpGet(repo .. "Watermark.lua"))()
+local KeybindList = loadstring(game:HttpGet(repo .. "KeybindList.lua"))()
+
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
