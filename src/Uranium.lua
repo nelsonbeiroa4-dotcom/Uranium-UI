@@ -2491,6 +2491,7 @@ function Uranium:CreateWindow(config)
                             selfObj.Value = newKey
                             kbEntry.Key = newKey
                             kbBtn.Text = FormatKeyName(newKey)
+                            Window:_NotifyModulesChanged()
                         end,
                     }
                     if cfg.KeybindFlag then
