@@ -1,3 +1,8 @@
+--[[
+    Uranium UI Library v2.4.1
+    Aesthetic: Dark Bento Dashboard + Uranium Lime Glow
+]]
+
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -16,7 +21,7 @@ if GlobalEnv.__URANIUM_ACTIVE and type(GlobalEnv.__URANIUM_ACTIVE.Unload) == "fu
 end
 
 local Uranium = {
-    Version = "2.4.0",
+    Version = "2.4.1",
     Flags = {},
     _ThemeBindings = {},
     Theme = {
@@ -43,12 +48,11 @@ local Uranium = {
         Negative       = Color3.fromRGB(239, 83, 80),
         Warning        = Color3.fromRGB(245, 184, 65),
     },
-    -- Cambia Roboto.json por Ubuntu.json o Nunito.json si prefieres otro estilo
     Fonts = {
         Bold    = Font.new("rbxasset://fonts/families/Roboto.json", Enum.FontWeight.Bold),
         Medium  = Font.new("rbxasset://fonts/families/Roboto.json", Enum.FontWeight.Medium),
         Regular = Font.new("rbxasset://fonts/families/Roboto.json", Enum.FontWeight.Regular),
-    }
+    },
 }
 
 -- ============================================================================
@@ -737,7 +741,6 @@ function Uranium:CreateWindow(config)
     })
     Uranium._ScreenGui = ScreenGui
 
-    -- Transparent Root Wrapper (keeps DropShadow strictly behind WindowSurface)
     local MainFrame = Create("Frame", {
         Name = "MainFrame",
         BackgroundTransparency = 1,
@@ -764,7 +767,6 @@ function Uranium:CreateWindow(config)
         Parent = MainFrame,
     })
 
-    -- Visible Window Body (TextButton sink -> blocks game clicks & unlocks cursor)
     local WindowSurface = Create("TextButton", {
         Name = "WindowSurface",
         BackgroundColor3 = Uranium.Theme.WindowBg,
@@ -879,7 +881,6 @@ function Uranium:CreateWindow(config)
         end))
     end
 
-    -- Forward declaration so AccountMenu & StatMenu can close each other
     local CloseStatMenu
 
     -- ========================================================================
@@ -1203,15 +1204,13 @@ function Uranium:CreateWindow(config)
         end
     end)
 
-    local AccountMenu = Create("TextButton", {
+    local AccountMenu = Create("Frame", {
         Name = "AccountPopover",
         BackgroundColor3 = Uranium.Theme.CardBg,
         Position = UDim2.new(0, 16, 1, -86),
         AnchorPoint = Vector2.new(0, 1),
         Size = UDim2.fromOffset(204, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
-        Text = "",
-        AutoButtonColor = false,
         Active = true,
         Visible = false,
         ZIndex = 60,
@@ -1438,16 +1437,13 @@ function Uranium:CreateWindow(config)
     -- ========================================================================
     -- SHARED POPOVER MENU FOR STAT CARDS (⋮)
     -- ========================================================================
-local StatMenu = Create("TextButton", {
+    local StatMenu = Create("Frame", {
         Name = "StatCardPopover",
         BackgroundColor3 = Uranium.Theme.CardBg,
         AnchorPoint = Vector2.new(1, 0),
         Position = UDim2.fromOffset(0, 0),
         Size = UDim2.fromOffset(204, 0),
-        Text = "",
-        AutoButtonColor = false,
         Active = true,
-        Selectable = false,
         Visible = false,
         ZIndex = 80,
         Parent = WindowSurface,
@@ -1503,13 +1499,13 @@ local StatMenu = Create("TextButton", {
         end
 
         local optionRefreshes = {}
-        local totalH = 14 -- PaddingTop (7) + PaddingBottom (7)
+        local totalH = 14
         local itemCount = 0
 
         for idx, item in ipairs(items) do
             itemCount += 1
             if itemCount > 1 then
-                totalH += 3 -- UIListLayout Padding
+                totalH += 3
             end
 
             if item.Divider then
@@ -1674,34 +1670,6 @@ local StatMenu = Create("TextButton", {
         if not StatMenu.Visible then return end
         if os.clock() - lastStatOpenTick < 0.1 then return end
         if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-            local pos = inp.Position
-            local mPos, mSize = StatMenu.AbsolutePosition, StatMenu.AbsoluteSize
-            local insideMenu = pos.X >= mPos.X and pos.X <= mPos.X + mSize.X and pos.Y >= mPos.Y and pos.Y <= mPos.Y + mSize.Y
-            local insideAnchor = false
-            if currentStatAnchor then
-                local bPos, bSize = currentStatAnchor.AbsolutePosition, currentStatAnchor.AbsoluteSize
-                insideAnchor = pos.X >= bPos.X and pos.X <= bPos.X + bSize.X and pos.Y >= bPos.Y and pos.Y <= bPos.Y + bSize.Y
-            end
-            if not insideMenu and not insideAnchor then
-                CloseStatMenu()
-            end
-        end
-    end))
-
-                table.insert(statMenuNodes, btn)
-            end
-        end
-
-        local scale = math.max(UIScale.Scale, 0.01)
-        local relX = (anchorBtn.AbsolutePosition.X + anchorBtn.AbsoluteSize.X - WindowSurface.AbsolutePosition.X) / scale
-        local relY = (anchorBtn.AbsolutePosition.Y + anchorBtn.AbsoluteSize.Y - WindowSurface.AbsolutePosition.Y) / scale + 6
-        StatMenu.Position = UDim2.fromOffset(relX, relY)
-        currentStatAnchor = anchorBtn
-        StatMenu.Visible = true
-    end
-
-    Track(UserInputService.InputBegan:Connect(function(inp)
-        if StatMenu.Visible and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then
             local pos = inp.Position
             local mPos, mSize = StatMenu.AbsolutePosition, StatMenu.AbsoluteSize
             local insideMenu = pos.X >= mPos.X and pos.X <= mPos.X + mSize.X and pos.Y >= mPos.Y and pos.Y <= mPos.Y + mSize.Y
@@ -2368,7 +2336,7 @@ local StatMenu = Create("TextButton", {
         end)
 
         -- ====================================================================
-        -- KPI / STAT ROW (Configurable ⋮ Popover + Live Toggleable Glow)
+        -- KPI / STAT ROW
         -- ====================================================================
         function Tab:AddStatRow()
             local rowFrame = Create("Frame", {
@@ -2700,15 +2668,12 @@ local StatMenu = Create("TextButton", {
                 end
             end
 
-            local card = Create("TextButton", {
+            local card = Create("Frame", {
                 Name = "Section_" .. secTitle,
                 BackgroundColor3 = Uranium.Theme.CardBg,
                 Size = UDim2.new(1, 0, 0, 0),
                 AutomaticSize = Enum.AutomaticSize.Y,
-                Text = "",
-                AutoButtonColor = false,
                 Active = true,
-                Selectable = false,
                 ClipsDescendants = true,
                 LayoutOrder = (side == "Full") and Tab._FullOrder or (#Tab._Sections + 1),
                 ZIndex = 6,
