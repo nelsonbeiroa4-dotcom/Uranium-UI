@@ -5,7 +5,7 @@ local TeleportService = game:GetService("TeleportService")
 local StatsService = game:GetService("Stats")
 
 local repo = "https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/main/src/"
-local bust = "?t=" .. tostring(os.time())
+local bust = "?v=" .. tostring(os.time())
 
 local function LoadModule(file)
     local ok, res = pcall(function()
