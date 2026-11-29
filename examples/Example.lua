@@ -345,7 +345,7 @@ local PerfSection = DashboardTab:AddSection({
 PerfSection:AddProgress({ Title = "Script Efficiency", Value = 94, Max = 100, Suffix = "%" })
 PerfSection:AddParagraph({
     Title = "Uranium v2.4",
-    Content = "Pulsa los 3 puntos en cualquier tarjeta superior para abrir sus acciones, o mantén clic derecho fuera de la UI para mover la cámara.",
+    Content = "Click the 3 dots on any top-level card to open its actions, or hold right-click outside the UI to move the camera.",
 })
 
 -- ============================================================================
