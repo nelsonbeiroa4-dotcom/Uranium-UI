@@ -1878,7 +1878,7 @@ local isRotatingCamera = false
         end
     end))
 
-    -- ========================================================================
+-- ========================================================================
     -- WINDOW CONTROLLER + REAL ACTIVE MODULES TRACKER
     -- ========================================================================
     local Window = {
@@ -2069,54 +2069,8 @@ local isRotatingCamera = false
         SetSidebarCollapsed(not sidebarCollapsed)
     end)
 
-    local function ApplySearchFilter()
-        local query = string.lower(SearchBox.Text or "")
-        ClearSearchBtn.Visible = query ~= ""
-
-        local active = Window._ActiveTab
-        if not active then return end
-
-        for _, sec in ipairs(active._Sections) do
-            if query == "" then
-                sec._Card.Visible = true
-                for _, item in ipairs(sec._Items) do
-                    item.Frame.Visible = true
-                end
-            else
-                local anyMatch = string.find(string.lower(sec._Title), query, 1, true) ~= nil
-                for _, item in ipairs(sec._Items) do
-                    local match = anyMatch or (string.find(item.SearchText, query, 1, true) ~= nil)
-                    item.Frame.Visible = match
-                    if match then anyMatch = true end
-                end
-                sec._Card.Visible = anyMatch
-            end
-        end
-
-        for _, statRow in ipairs(active._StatRows) do
-            statRow.Visible = (query == "")
-        end
-
-        if active._SyncColumns then
-            task.defer(active._SyncColumns)
-        end
-    end
-
-    SearchBox.Focused:Connect(function()
-        Tween(SearchStroke, 0.15, { Color = Uranium.Theme.Accent })
-        Tween(SearchIcon, 0.15, { ImageColor3 = Uranium.Theme.Accent })
-    end)
-    SearchBox.FocusLost:Connect(function()
-        Tween(SearchStroke, 0.15, { Color = Uranium.Theme.CardStroke })
-        Tween(SearchIcon, 0.15, { ImageColor3 = Uranium.Theme.TextMuted })
-    end)
-    SearchBox:GetPropertyChangedSignal("Text"):Connect(ApplySearchFilter)
-    ClearSearchBtn.MouseButton1Click:Connect(function()
-        SearchBox.Text = ""
-    end)
-
     -- ========================================================================
-    -- TAB SWITCHING
+    -- TAB SWITCHING & GLOBAL SEARCH
     -- ========================================================================
     local function ApplyTabVisualState(t, isActive, instant)
         local dur = instant and 0 or 0.18
@@ -2136,7 +2090,68 @@ local isRotatingCamera = false
         end
     end
 
-    local function SelectTab(tabObj)
+    local ApplySearchFilter
+
+    local function FilterSingleTab(tabObj, query)
+        if query == "" then
+            for _, sec in ipairs(tabObj._Sections) do
+                sec._Card.Visible = true
+                for _, item in ipairs(sec._Items) do
+                    item.Frame.Visible = true
+                end
+            end
+            for _, statRow in ipairs(tabObj._StatRows) do
+                statRow.Visible = true
+            end
+            if tabObj._SyncColumns then
+                task.defer(tabObj._SyncColumns)
+            end
+            return true
+        end
+
+        local tabMatched = false
+        for _, sec in ipairs(tabObj._Sections) do
+            local secHeaderText = string.lower((sec._Title or "") .. " " .. (sec._Subtitle or ""))
+            local secTitleMatch = string.find(secHeaderText, query, 1, true) ~= nil
+            local anyItemMatch = false
+            for _, item in ipairs(sec._Items) do
+                local match = secTitleMatch or (string.find(item.SearchText, query, 1, true) ~= nil)
+                item.Frame.Visible = match
+                if match then
+                    anyItemMatch = true
+                end
+            end
+            sec._Card.Visible = anyItemMatch
+            if anyItemMatch then
+                tabMatched = true
+            end
+        end
+
+        if not tabMatched then
+            local tabText = string.lower((tabObj._Name or "") .. " " .. (tabObj._PageTitle or ""))
+            if string.find(tabText, query, 1, true) ~= nil then
+                tabMatched = true
+                for _, sec in ipairs(tabObj._Sections) do
+                    sec._Card.Visible = true
+                    for _, item in ipairs(sec._Items) do
+                        item.Frame.Visible = true
+                    end
+                end
+            end
+        end
+
+        for _, statRow in ipairs(tabObj._StatRows) do
+            statRow.Visible = false
+        end
+
+        if tabObj._SyncColumns then
+            task.defer(tabObj._SyncColumns)
+        end
+
+        return tabMatched
+    end
+
+    local function SelectTab(tabObj, skipFilter)
         if Window._ActiveTab == tabObj then return end
         CloseStatMenu()
         for _, t in ipairs(Window._Tabs) do
@@ -2146,12 +2161,69 @@ local isRotatingCamera = false
         end
         Window._ActiveTab = tabObj
         PageTitle.Text = tabObj._PageTitle
-        ApplySearchFilter()
+        if not skipFilter and ApplySearchFilter then
+            ApplySearchFilter(true)
+        end
         if tabObj._SyncColumns then
             tabObj._SyncColumns()
             task.defer(tabObj._SyncColumns)
         end
     end
+
+    ApplySearchFilter = function(skipAutoSwitch)
+        local rawText = SearchBox.Text or ""
+        local query = string.lower(rawText:gsub("^%s+", ""):gsub("%s+$", ""))
+        ClearSearchBtn.Visible = rawText ~= ""
+
+        local active = Window._ActiveTab
+        local activeHasMatch = false
+        local firstMatchingTab = nil
+        local matchMap = {}
+
+        for _, tabObj in ipairs(Window._Tabs) do
+            local matched = FilterSingleTab(tabObj, query)
+            matchMap[tabObj] = matched
+            if matched then
+                if not firstMatchingTab then
+                    firstMatchingTab = tabObj
+                end
+                if tabObj == active then
+                    activeHasMatch = true
+                end
+            end
+        end
+
+        if not skipAutoSwitch and query ~= "" and not activeHasMatch and firstMatchingTab then
+            SelectTab(firstMatchingTab, true)
+            active = Window._ActiveTab
+        end
+
+        for _, tabObj in ipairs(Window._Tabs) do
+            if tabObj == active then
+                tabObj._Label.TextTransparency = 0
+                tabObj._Icon.ImageTransparency = 0
+            else
+                local dimAlpha = (query ~= "" and not matchMap[tabObj]) and 0.65 or 0
+                tabObj._Label.TextTransparency = dimAlpha
+                tabObj._Icon.ImageTransparency = dimAlpha
+            end
+        end
+    end
+
+    SearchBox.Focused:Connect(function()
+        Tween(SearchStroke, 0.15, { Color = Uranium.Theme.Accent })
+        Tween(SearchIcon, 0.15, { ImageColor3 = Uranium.Theme.Accent })
+    end)
+    SearchBox.FocusLost:Connect(function()
+        Tween(SearchStroke, 0.15, { Color = Uranium.Theme.CardStroke })
+        Tween(SearchIcon, 0.15, { ImageColor3 = Uranium.Theme.TextMuted })
+    end)
+    SearchBox:GetPropertyChangedSignal("Text"):Connect(function()
+        ApplySearchFilter(false)
+    end)
+    ClearSearchBtn.MouseButton1Click:Connect(function()
+        SearchBox.Text = ""
+    end)
 
     Uranium:_BindThemeCallback(Sidebar, function()
         for _, t in ipairs(Window._Tabs) do
