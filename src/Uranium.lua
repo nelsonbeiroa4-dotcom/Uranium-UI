@@ -2366,6 +2366,7 @@ local isRotatingCamera = false
         RightLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(SyncColumnsHeight)
 
         local Tab = {
+            _Name = tabName,
             _Button = tabBtn,
             _Label = label,
             _Icon = iconImg,
@@ -2867,6 +2868,7 @@ local isRotatingCamera = false
                 _Card = card,
                 _Body = body,
                 _Title = secTitle,
+                _Subtitle = secSub or "",
                 _Items = {},
                 _Order = 10,
             }
