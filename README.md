@@ -24,7 +24,7 @@ local Uranium = loadstring(game:HttpGet(repo .. "Uranium.lua"))()
 
 local Window = Uranium:CreateWindow({
 	Title = "Uranium",
-	Logo = "rbxassetid://10734950309",
+	Logo = "rbxassetid://86109037385872",
 	ToggleKey = Enum.KeyCode.RightControl,
 	UnlockMouse = true,
 })
