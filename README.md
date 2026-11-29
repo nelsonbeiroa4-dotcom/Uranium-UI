@@ -1,116 +1,153 @@
 # Uranium UI
 
-Premium dark UI library for Roblox scripts, designed to be loaded from script executors such as Potassium, Solara and Xeno (provided the executor supports the required Luau APIs).
+Dark bento-style UI library for Roblox scripts. Built around a fixed draggable sidebar, live search bar, configurable stat cards, and modular addons (`ThemeManager`, `SaveManager`, `Watermark`, `KeybindList`).
 
-This is **not a Roblox Studio ModuleScript workflow**. The intended entry point is `loadstring(game:HttpGet(rawUrl))()`.
+<img width="955" height="691" alt="Captura de pantalla 2026-11-29 030715" src="https://github.com/user-attachments/assets/0e701326-bf50-4806-8998-33c98fff0fc9" />
 
-## Executor quick start
+## Executor Quick Start
 
-Paste this into your executor:
-
+### Run the full example
 ```lua
-local Uranium = loadstring(game:HttpGet(
-    "https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/main/src/Uranium.lua"
-))()
+loadstring(game:HttpGet("[https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/main/examples/Example.lua](https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/main/examples/Example.lua)"))()
+```
+
+### Minimal script template
+```lua
+local repo = "[https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/main/src/](https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/main/src/)"
+local Uranium = loadstring(game:HttpGet(repo .. "Uranium.lua"))()
 
 local Window = Uranium:CreateWindow({
-    Brand = "Uranium",
-    BrandSubtitle = "SCRIPT INTERFACE",
-    Title = "Dashboard",
-    Size = UDim2.fromOffset(940, 590),
-    Accent = Color3.fromRGB(177, 255, 67),
+    Title = "Uranium",
+    Logo = "rbxassetid://10734950309", -- Roblox asset ID, or nil to use LogoIcon
+    ToggleKey = Enum.KeyCode.RightControl,
+    UnlockMouse = true,
 })
 
-local Overview = Window:CreateTab({ Name = "Overview", Icon = "layout-dashboard" })
-local Main = Overview:CreateSection("Main")
+local Main = Window:CreateCategory("Main")
+local Home = Main:CreateTab({ Name = "Overview", Title = "Dashboard", Icon = "layout-dashboard" })
 
-Main:CreateParagraph({
-    Title = "Welcome back",
-    Content = "Uranium UI loaded successfully.",
+local Stats = Home:AddStatRow()
+Stats:AddActiveModulesStat({ Title = "Active Modules", Glow = true })
+
+local Section = Home:AddSection({
+    Title = "Movement",
+    Icon = "zap",
+    Side = "Left",
 })
 
-Main:CreateButton({
-    Name = "Test button",
-    Callback = function()
-        print("Uranium is working")
-    end,
-})
-
-Main:CreateToggle({
-    Name = "Enable feature",
+Section:AddToggle({
+    Title = "Auto-Farm",
     Default = false,
-    Callback = function(enabled)
-        print("Enabled:", enabled)
+    Keybind = Enum.KeyCode.G,
+    Flag = "AutoFarm",
+    Callback = function(state)
+        print("AutoFarm:", state)
     end,
 })
 
-Main:CreateSlider({
-    Name = "Walk speed",
+Section:AddSlider({
+    Title = "WalkSpeed",
     Min = 16,
-    Max = 100,
+    Max = 200,
     Default = 16,
-    Step = 1,
-    Callback = function(value)
-        print("Value:", value)
-    end,
-})
-
-local Settings = Window:CreateTab({ Name = "Settings", Icon = "settings" })
-local Preferences = Settings:CreateSection("Preferences")
-Preferences:CreateInput({
-    Name = "Player name",
-    Placeholder = "Enter a username...",
-    Callback = function(value)
-        print(value)
+    Suffix = " ws",
+    Flag = "WalkSpeed",
+    Callback = function(val)
+        local char = game.Players.LocalPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum then hum.WalkSpeed = val end
     end,
 })
 ```
 
-Run the full dashboard preview from [examples/Basic.lua](examples/Basic.lua). It creates a three-card metric row, two visual dashboard panels, and separate Player and Settings tabs. The old one-button snippet is only an outdated minimal test; replace it with the current example to see the Player and Settings tabs plus the extra controls.
+## Structure
 
-## API
+```text
+src/
+├── Uranium.lua        # Core library
+├── ThemeManager.lua   # Live color presets & custom JSON themes
+├── SaveManager.lua    # Config save / load / delete / autoload
+├── Watermark.lua      # Draggable FPS & Ping pill
+└── KeybindList.lua    # Floating active modules HUD
+examples/
+└── Example.lua        # Full demo with all controls and addons
+```
 
-### Window
-- `Uranium:CreateWindow(options)`
-- `Window:CreateTab({ Name, Icon, Selected })`
-- `Window:SelectTab(tabOrName)`
-- `Window:Destroy()`
+## API Overview
 
-### Tab
-- `Tab:CreateSection(title)` — full-width settings/control section.
-- `Tab:CreateGrid({ Columns, CellHeight, Gap })` — dashboard card grid.
+### Categories & Tabs
+```lua
+local Gameplay = Window:CreateCategory("Gameplay")
+local Combat = Gameplay:CreateTab({ Name = "Combat", Icon = "crosshair" })
 
-### Grid
-- `Grid:CreateMetricCard({ Title, Value, Trend, Description, Icon })`
-- `Grid:CreateCard({ Title, Icon, Value, Description, Build })` — use `Build(card, theme)` to draw custom Roblox UI inside the card.
+-- Shorthand without storing a category variable
+local Settings = Window:CreateTab({ Name = "Settings", Icon = "settings", Category = "System" })
+```
+Icons accept Lucide names (via `lucide-roblox-direct` with Fluent fallback) or raw `rbxassetid://` strings.
 
-The library includes a built-in Lucide Roblox asset catalog for common names such as `layout-dashboard`, `settings`, `user-round`, `chart-line`, `activity`, `search`, and `x`. Custom images can still override the built-in catalog through `options.Icons`.
+### Sections & Controls
+`Tab:AddSection` supports `Side = "Left"`, `"Right"`, or `"Full"` (auto-balances when omitted) and optional `Glow = true`.
 
-### Section
-- `Section:CreateLabel(optionsOrText)`
-- `Section:CreateParagraph({ Title, Content })`
-- `Section:CreateButton({ Name, Callback })`
-- `Section:CreateToggle({ Name, Default, Callback })` returns `Set(value)` and `Get()`
-- `Section:CreateSlider({ Name, Min, Max, Default, Step, Callback })` returns `Set(value)` and `Get()`
-- `Section:CreateInput({ Name, Default, Placeholder, Callback })`
-- `Section:CreateDivider()`
+* `AddToggle({ Title, Description, Default, Keybind, CountAsModule, Flag, Callback })`
+* `AddSlider({ Title, Min, Max, Default, Rounding, Suffix, Flag, Callback })`
+* `AddDropdown({ Title, Values, Default, Multi, Flag, Callback })`
+* `AddButton({ Title, Icon, Style, Callback })` — `Style`: `"Primary"`, `"Secondary"`, `"Danger"`
+* `AddInput({ Title, Placeholder, Default, Numeric, Finished, Flag, Callback })`
+* `AddKeybind({ Title, Default, Mode, Flag, Callback, ChangedCallback })` — `Mode`: `"Toggle"`, `"Hold"`, `"Always"`
+* `AddColorPicker({ Title, Default, Flag, Callback })`
+* `AddProgress({ Title, Value, Max, Suffix, Color })`
+* `AddParagraph({ Title, Content })`, `AddLabel(text)`, `AddDivider()`
 
-## Executor compatibility
+### Stat Cards & Action Menus
+Top stat cards support a dropdown menu on their `⋮` button through `Menu` or `:SetMenu(...)`:
+```lua
+local PlayersStat = Stats:AddStat({
+    Title = "Players",
+    Value = #game.Players:GetPlayers(),
+    Icon = "users",
+})
 
-The library attempts to parent its ScreenGui to `gethui()` when that function exists, then falls back to CoreGui and finally LocalPlayer.PlayerGui. Executor environments differ; this fallback does not guarantee every executor supports every API. The library does not use a Studio-only `require(path.to.Module)` workflow.
+PlayersStat:SetMenu({
+    { Header = "SERVER" },
+    { Title = "Copy JobId", Icon = "copy", Callback = function() setclipboard(game.JobId) end },
+    { Divider = true },
+    {
+        Title = "Card Glow",
+        Icon = "sparkles",
+        KeepOpen = true,
+        Checked = function() return PlayersStat:GetGlow() end,
+        Callback = function() PlayersStat:SetGlow(not PlayersStat:GetGlow()) end,
+    },
+})
+```
 
-## Lucide icons
+### Addons (Themes, Configs & HUDs)
+```lua
+local ThemeManager = loadstring(game:HttpGet(repo .. "ThemeManager.lua"))()
+local SaveManager  = loadstring(game:HttpGet(repo .. "SaveManager.lua"))()
+local Watermark    = loadstring(game:HttpGet(repo .. "Watermark.lua"))()
+local KeybindList  = loadstring(game:HttpGet(repo .. "KeybindList.lua"))()
 
-Lucide icons are SVGs; Roblox ImageLabels cannot render raw SVG markup. Upload or otherwise provide the chosen Lucide icons as Roblox image assets and map kebab-case names to asset IDs with the `Icons` option. Example: `Icons = { ["layout-dashboard"] = "rbxassetid://123456" }`. If no asset is provided, a small neutral fallback glyph is shown.
+ThemeManager:SetLibrary(Uranium)
+ThemeManager:SetFolder("Uranium")
+ThemeManager:ApplyToTab(Settings)
 
-## Design constraints
+SaveManager:SetLibrary(Uranium)
+SaveManager:IgnoreThemeSettings()
+SaveManager:SetFolder("Uranium/MyGame")
+SaveManager:BuildConfigSection(Settings)
+SaveManager:LoadAutoloadConfig()
 
-- The left navigation rail is fixed; scripts add tabs but cannot restyle or resize it.
-- The top bar/search area is fixed.
-- The small brand strip is the drag handle.
-- Main content is created through tabs, sections and controls.
-- Theme colors and accent can be customized through `CreateWindow`.
+Watermark:SetLibrary(Uranium)
+Watermark:Create({ Title = "Uranium", ShowFPS = true, ShowPing = true })
 
-## Current status
+KeybindList:SetLibrary(Uranium, Window)
+KeybindList:Create({ Title = "Active Modules" })
+```
 
-Early development build (0.1.0). It is a UI foundation, not a fully tested release. Compatibility should be tested separately in each executor.
+### Helpers & Behavior
+* Read or update any flagged control with `Uranium.Flags["FlagName"]:GetValue()` / `:SetValue(val)`.
+* `Uranium:Notify({ Title, Content, Type, Duration })` (`"Info"`, `"Success"`, `"Warning"`, `"Error"`).
+* `Window:Toggle()`, `Window:Unload()`, `Window:GetActiveModules()`, `Window:DisableAllModules()`.
+* Right-clicking outside the window rotates the game camera normally while the UI stays open.
+* The bottom-left footer `⋮` menu toggles between User Profile / Current Game and lets you censor your name or ID.
