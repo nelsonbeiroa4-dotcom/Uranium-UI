@@ -356,8 +356,9 @@ local function AddStroke(parent, color, thickness, transparency)
     })
 end
 
-local function AddCardGlow(cardFrame, cardStroke, cornerRadius)
+local function AddCardGlow(cardFrame, cardStroke, cornerRadius, initialEnabled)
     local radius = math.max((cornerRadius or 14) - 1, 4)
+    local enabled = initialEnabled ~= false
 
     local glowLayer = Create("Frame", {
         Name = "GlowOverlay",
@@ -366,6 +367,7 @@ local function AddCardGlow(cardFrame, cardStroke, cornerRadius)
         BorderSizePixel = 0,
         Size = UDim2.new(1, -2, 1, -2),
         Position = UDim2.fromOffset(1, 1),
+        Visible = enabled,
         ZIndex = 1,
         Parent = cardFrame,
     })
@@ -408,9 +410,9 @@ local function AddCardGlow(cardFrame, cardStroke, cornerRadius)
 
     local strokeGrad
     if cardStroke then
-        cardStroke.Color = Color3.fromRGB(255, 255, 255)
         strokeGrad = Create("UIGradient", {
             Rotation = 90,
+            Enabled = enabled,
             Color = ColorSequence.new({
                 ColorSequenceKeypoint.new(0, BlendColor(Uranium.Theme.Accent, Uranium.Theme.CardStroke, 0.35)),
                 ColorSequenceKeypoint.new(0.45, Uranium.Theme.CardStroke),
@@ -418,9 +420,12 @@ local function AddCardGlow(cardFrame, cardStroke, cornerRadius)
             }),
             Parent = cardStroke,
         })
+        cardStroke.Color = enabled and Color3.fromRGB(255, 255, 255) or Uranium.Theme.CardStroke
     end
 
-    Uranium:_BindThemeCallback(glowLayer, function(T)
+    local function Sync(T)
+        T = T or Uranium.Theme
+        glowLayer.Visible = enabled
         glowLayer.BackgroundColor3 = T.AccentGlow
         glowGrad.Color = ColorSequence.new({
             ColorSequenceKeypoint.new(0, T.AccentGlow),
@@ -428,14 +433,29 @@ local function AddCardGlow(cardFrame, cardStroke, cornerRadius)
             ColorSequenceKeypoint.new(1, T.CardBg),
         })
         topHighlight.BackgroundColor3 = T.Accent
-        if strokeGrad then
+        if cardStroke and strokeGrad then
+            strokeGrad.Enabled = enabled
             strokeGrad.Color = ColorSequence.new({
                 ColorSequenceKeypoint.new(0, BlendColor(T.Accent, T.CardStroke, 0.35)),
                 ColorSequenceKeypoint.new(0.45, T.CardStroke),
                 ColorSequenceKeypoint.new(1, T.CardStroke),
             })
+            cardStroke.Color = enabled and Color3.fromRGB(255, 255, 255) or T.CardStroke
         end
-    end)
+    end
+
+    Uranium:_BindThemeCallback(glowLayer, Sync)
+    Sync(Uranium.Theme)
+
+    return {
+        SetEnabled = function(_, state)
+            enabled = state == true
+            Sync(Uranium.Theme)
+        end,
+        IsEnabled = function()
+            return enabled
+        end,
+    }
 end
 
 local function GetSafeGuiParent()
@@ -855,6 +875,233 @@ function Uranium:CreateWindow(config)
             end
         end))
     end
+
+    -- ========================================================================
+    -- SHARED POPOVER MENU FOR STAT CARDS (⋮)
+    -- ========================================================================
+    local StatMenu = Create("TextButton", {
+        Name = "StatCardPopover",
+        BackgroundColor3 = Uranium.Theme.CardBg,
+        AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.fromOffset(0, 0),
+        Size = UDim2.fromOffset(196, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        Text = "",
+        AutoButtonColor = false,
+        Active = true,
+        Selectable = false,
+        Visible = false,
+        ZIndex = 65,
+        Parent = WindowSurface,
+    }, {
+        Create("UIPadding", {
+            PaddingTop = UDim.new(0, 7),
+            PaddingBottom = UDim.new(0, 7),
+            PaddingLeft = UDim.new(0, 7),
+            PaddingRight = UDim.new(0, 7),
+        }),
+        Create("UIListLayout", {
+            FillDirection = Enum.FillDirection.Vertical,
+            Padding = UDim.new(0, 3),
+            SortOrder = Enum.SortOrder.LayoutOrder,
+        }),
+    })
+    AddCorner(StatMenu, 12)
+    local StatMenuStroke = AddStroke(StatMenu, Uranium.Theme.ElementStroke, 1)
+    Uranium:_BindTheme(StatMenu, "BackgroundColor3", "CardBg")
+    Uranium:_BindTheme(StatMenuStroke, "Color", "ElementStroke")
+
+    local currentStatAnchor = nil
+    local statMenuNodes = {}
+
+    local function CloseStatMenu()
+        StatMenu.Visible = false
+        currentStatAnchor = nil
+    end
+
+    local function OpenStatMenu(anchorBtn, itemsSource)
+        if StatMenu.Visible and currentStatAnchor == anchorBtn then
+            CloseStatMenu()
+            return
+        end
+
+        AccountMenu.Visible = false
+
+        for _, node in ipairs(statMenuNodes) do
+            node:Destroy()
+        end
+        table.clear(statMenuNodes)
+
+        local items = (type(itemsSource) == "function") and itemsSource() or itemsSource
+        if type(items) ~= "table" or #items == 0 then
+            CloseStatMenu()
+            return
+        end
+
+        local optionRefreshes = {}
+
+        for idx, item in ipairs(items) do
+            if item.Divider then
+                local d = Create("Frame", {
+                    BackgroundColor3 = Uranium.Theme.CardStroke,
+                    BackgroundTransparency = 0.35,
+                    BorderSizePixel = 0,
+                    Size = UDim2.new(1, 0, 0, 1),
+                    LayoutOrder = idx,
+                    ZIndex = 66,
+                    Parent = StatMenu,
+                })
+                table.insert(statMenuNodes, d)
+            elseif item.Header then
+                local hLbl = Create("TextLabel", {
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(1, 0, 0, 16),
+                    FontFace = Uranium.Fonts.Bold,
+                    Text = tostring(item.Header),
+                    TextColor3 = Uranium.Theme.TextMuted,
+                    TextSize = 10,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    LayoutOrder = idx,
+                    ZIndex = 66,
+                    Parent = StatMenu,
+                }, {
+                    Create("UIPadding", { PaddingLeft = UDim.new(0, 6) }),
+                })
+                table.insert(statMenuNodes, hLbl)
+            else
+                local isDanger = (item.Style == "Danger")
+                local btn = Create("TextButton", {
+                    BackgroundColor3 = isDanger and Color3.fromRGB(78, 30, 30) or Uranium.Theme.ElementBg,
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(1, 0, 0, 28),
+                    Text = "",
+                    AutoButtonColor = false,
+                    LayoutOrder = idx,
+                    ZIndex = 66,
+                    Parent = StatMenu,
+                })
+                AddCorner(btn, 7)
+
+                local ico = Create("ImageLabel", {
+                    BackgroundTransparency = 1,
+                    Position = UDim2.fromOffset(8, 7),
+                    Size = UDim2.fromOffset(14, 14),
+                    ZIndex = 67,
+                    Parent = btn,
+                })
+                local hasIcon = item.Icon and ApplyIcon(ico, item.Icon, isDanger and Uranium.Theme.Negative or Uranium.Theme.TextMuted)
+                local txtOffset = hasIcon and 28 or 10
+
+                local lbl = Create("TextLabel", {
+                    BackgroundTransparency = 1,
+                    Position = UDim2.fromOffset(txtOffset, 0),
+                    Size = UDim2.new(1, -(txtOffset + 22), 1, 0),
+                    FontFace = Uranium.Fonts.Medium,
+                    Text = tostring(item.Title or "Action"),
+                    TextColor3 = isDanger and Uranium.Theme.Negative or Uranium.Theme.TextSecondary,
+                    TextSize = 12,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    ZIndex = 67,
+                    Parent = btn,
+                })
+
+                local check = Create("ImageLabel", {
+                    BackgroundTransparency = 1,
+                    Position = UDim2.new(1, -20, 0.5, -7),
+                    Size = UDim2.fromOffset(14, 14),
+                    Visible = false,
+                    ZIndex = 67,
+                    Parent = btn,
+                })
+                ApplyIcon(check, "check", Uranium.Theme.Accent)
+
+                local hoverTween = nil
+                local isHovered = false
+
+                local function SetAlpha(target, anim)
+                    if hoverTween then
+                        hoverTween:Cancel()
+                        hoverTween = nil
+                    end
+                    if anim then
+                        hoverTween = Tween(btn, 0.12, { BackgroundTransparency = target })
+                    else
+                        btn.BackgroundTransparency = target
+                    end
+                end
+
+                local function UpdateItem(anim)
+                    local checked = false
+                    if type(item.Checked) == "function" then
+                        checked = item.Checked() == true
+                    elseif item.Checked == true then
+                        checked = true
+                    end
+                    check.Visible = checked
+                    check.ImageColor3 = Uranium.Theme.Accent
+                    if not isDanger then
+                        lbl.TextColor3 = checked and Uranium.Theme.TextPrimary or Uranium.Theme.TextSecondary
+                        if hasIcon then
+                            ico.ImageColor3 = checked and Uranium.Theme.Accent or Uranium.Theme.TextMuted
+                        end
+                    end
+                    SetAlpha(isHovered and 0.25 or (checked and 0.48 or 1), anim == true)
+                end
+
+                table.insert(optionRefreshes, UpdateItem)
+                UpdateItem(false)
+
+                btn.MouseEnter:Connect(function()
+                    isHovered = true
+                    SetAlpha(0.25, true)
+                end)
+                btn.MouseLeave:Connect(function()
+                    isHovered = false
+                    UpdateItem(true)
+                end)
+                btn.MouseButton1Click:Connect(function()
+                    if item.Callback then
+                        task.spawn(item.Callback)
+                    end
+                    if item.KeepOpen then
+                        task.defer(function()
+                            for _, fn in ipairs(optionRefreshes) do
+                                fn(false)
+                            end
+                        end)
+                    else
+                        CloseStatMenu()
+                    end
+                end)
+
+                table.insert(statMenuNodes, btn)
+            end
+        end
+
+        local scale = math.max(UIScale.Scale, 0.01)
+        local relX = (anchorBtn.AbsolutePosition.X + anchorBtn.AbsoluteSize.X - WindowSurface.AbsolutePosition.X) / scale
+        local relY = (anchorBtn.AbsolutePosition.Y + anchorBtn.AbsoluteSize.Y - WindowSurface.AbsolutePosition.Y) / scale + 6
+        StatMenu.Position = UDim2.fromOffset(relX, relY)
+        currentStatAnchor = anchorBtn
+        StatMenu.Visible = true
+    end
+
+    Track(UserInputService.InputBegan:Connect(function(inp)
+        if StatMenu.Visible and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then
+            local pos = inp.Position
+            local mPos, mSize = StatMenu.AbsolutePosition, StatMenu.AbsoluteSize
+            local insideMenu = pos.X >= mPos.X and pos.X <= mPos.X + mSize.X and pos.Y >= mPos.Y and pos.Y <= mPos.Y + mSize.Y
+            local insideAnchor = false
+            if currentStatAnchor then
+                local bPos, bSize = currentStatAnchor.AbsolutePosition, currentStatAnchor.AbsoluteSize
+                insideAnchor = pos.X >= bPos.X and pos.X <= bPos.X + bSize.X and pos.Y >= bPos.Y and pos.Y <= bPos.Y + bSize.Y
+            end
+            if not insideMenu and not insideAnchor then
+                CloseStatMenu()
+            end
+        end
+    end))
 
     -- ========================================================================
     -- FIXED LEFT SIDEBAR (TextButton sink -> blocks clicks & drags smoothly)
@@ -1652,6 +1899,17 @@ function Uranium:CreateWindow(config)
         task.spawn(callback, count, total, list)
     end
 
+    function Window:DisableAllModules()
+        local disabled = 0
+        for _, m in ipairs(self._Modules) do
+            if m.Toggle:GetValue() then
+                m.Toggle:SetValue(false)
+                disabled += 1
+            end
+        end
+        return disabled
+    end
+    
     function Window:Toggle(forceState)
         if forceState ~= nil then
             isVisible = forceState
@@ -2073,6 +2331,9 @@ function Uranium:CreateWindow(config)
 
             function StatRow:AddStat(sConfig)
                 sConfig = sConfig or {}
+                local isGlow = sConfig.Glow == true
+                local menuItems = sConfig.Menu
+
                 local card = Create("TextButton", {
                     Name = "StatCard",
                     BackgroundColor3 = Uranium.Theme.CardBg,
@@ -2089,11 +2350,7 @@ function Uranium:CreateWindow(config)
                 local stroke = AddStroke(card, Uranium.Theme.CardStroke, 1)
                 Uranium:_BindTheme(card, "BackgroundColor3", "CardBg")
 
-                if sConfig.Glow then
-                    AddCardGlow(card, stroke, 14)
-                else
-                    Uranium:_BindTheme(stroke, "Color", "CardStroke")
-                end
+                local glowCtrl = AddCardGlow(card, stroke, 14, isGlow)
 
                 local content = Create("Frame", {
                     BackgroundTransparency = 1,
@@ -2110,13 +2367,13 @@ function Uranium:CreateWindow(config)
                 })
 
                 local iconBox = Create("Frame", {
-                    BackgroundColor3 = sConfig.Glow and Uranium.Theme.AccentDark or Uranium.Theme.ElementBg,
+                    BackgroundColor3 = isGlow and Uranium.Theme.AccentDark or Uranium.Theme.ElementBg,
                     Size = UDim2.fromOffset(32, 32),
                     ZIndex = 8,
                     Parent = content,
                 })
                 AddCorner(iconBox, 9)
-                local iconStroke = AddStroke(iconBox, sConfig.Glow and BlendColor(Uranium.Theme.Accent, Uranium.Theme.ElementStroke, 0.4) or Uranium.Theme.ElementStroke, 1)
+                local iconStroke = AddStroke(iconBox, isGlow and BlendColor(Uranium.Theme.Accent, Uranium.Theme.ElementStroke, 0.4) or Uranium.Theme.ElementStroke, 1)
 
                 local sIcon = Create("ImageLabel", {
                     BackgroundTransparency = 1,
@@ -2126,10 +2383,11 @@ function Uranium:CreateWindow(config)
                     ZIndex = 9,
                     Parent = iconBox,
                 })
-                ApplyIcon(sIcon, sConfig.Icon or "activity", sConfig.Glow and BlendColor(Uranium.Theme.Accent, Color3.fromRGB(255, 255, 255), 0.35) or Uranium.Theme.TextSecondary)
+                ApplyIcon(sIcon, sConfig.Icon or "activity", isGlow and BlendColor(Uranium.Theme.Accent, Color3.fromRGB(255, 255, 255), 0.35) or Uranium.Theme.TextSecondary)
 
-                Uranium:_BindThemeCallback(iconBox, function(T)
-                    if sConfig.Glow then
+                local function SyncIconColors(T)
+                    T = T or Uranium.Theme
+                    if isGlow then
                         iconBox.BackgroundColor3 = T.AccentDark
                         iconStroke.Color = BlendColor(T.Accent, T.ElementStroke, 0.4)
                         sIcon.ImageColor3 = BlendColor(T.Accent, Color3.fromRGB(255, 255, 255), 0.35)
@@ -2138,16 +2396,52 @@ function Uranium:CreateWindow(config)
                         iconStroke.Color = T.ElementStroke
                         sIcon.ImageColor3 = T.TextSecondary
                     end
-                end)
+                end
+                Uranium:_BindThemeCallback(iconBox, SyncIconColors)
+
+                -- Interactive 3-dots button (only visible when Menu is configured)
+                local function HasMenu()
+                    return type(menuItems) == "function" or (type(menuItems) == "table" and #menuItems > 0)
+                end
+
+                local dotsBtn = Create("TextButton", {
+                    Name = "MenuButton",
+                    BackgroundColor3 = Uranium.Theme.ElementBg,
+                    BackgroundTransparency = 1,
+                    Position = UDim2.new(1, -24, 0, 2),
+                    Size = UDim2.fromOffset(26, 26),
+                    Text = "",
+                    AutoButtonColor = false,
+                    Visible = HasMenu(),
+                    ZIndex = 9,
+                    Parent = content,
+                })
+                AddCorner(dotsBtn, 7)
 
                 local dotsIcon = Create("ImageLabel", {
                     BackgroundTransparency = 1,
-                    Position = UDim2.new(1, -16, 0, 8),
                     Size = UDim2.fromOffset(14, 14),
-                    ZIndex = 8,
-                    Parent = content,
+                    Position = UDim2.fromScale(0.5, 0.5),
+                    AnchorPoint = Vector2.new(0.5, 0.5),
+                    ZIndex = 10,
+                    Parent = dotsBtn,
                 })
                 ApplyIcon(dotsIcon, "more-vertical", Uranium.Theme.TextMuted)
+
+                local dotsTween = nil
+                dotsBtn.MouseEnter:Connect(function()
+                    if dotsTween then dotsTween:Cancel() end
+                    dotsTween = Tween(dotsBtn, 0.12, { BackgroundTransparency = 0.4 })
+                    Tween(dotsIcon, 0.12, { ImageColor3 = Uranium.Theme.TextPrimary })
+                end)
+                dotsBtn.MouseLeave:Connect(function()
+                    if dotsTween then dotsTween:Cancel() end
+                    dotsTween = Tween(dotsBtn, 0.12, { BackgroundTransparency = 1 })
+                    Tween(dotsIcon, 0.12, { ImageColor3 = Uranium.Theme.TextMuted })
+                end)
+                dotsBtn.MouseButton1Click:Connect(function()
+                    OpenStatMenu(dotsBtn, menuItems)
+                end)
 
                 local titleLbl = Create("TextLabel", {
                     BackgroundTransparency = 1,
@@ -2240,6 +2534,9 @@ function Uranium:CreateWindow(config)
                 ReflowCards()
 
                 local StatObj = {}
+                function StatObj:SetTitle(text)
+                    titleLbl.Text = tostring(text or "")
+                end
                 function StatObj:SetValue(val)
                     valLbl.Text = tostring(val)
                 end
@@ -2254,6 +2551,21 @@ function Uranium:CreateWindow(config)
                 function StatObj:SetSubtext(text)
                     subLbl.Text = text or ""
                 end
+                function StatObj:SetIcon(iconName)
+                    ApplyIcon(sIcon, iconName, sIcon.ImageColor3)
+                end
+                function StatObj:SetGlow(state)
+                    isGlow = state == true
+                    glowCtrl:SetEnabled(isGlow)
+                    SyncIconColors(Uranium.Theme)
+                end
+                function StatObj:GetGlow()
+                    return isGlow
+                end
+                function StatObj:SetMenu(newItems)
+                    menuItems = newItems
+                    dotsBtn.Visible = HasMenu()
+                end
                 return StatObj
             end
 
@@ -2267,6 +2579,7 @@ function Uranium:CreateWindow(config)
                     Subtext = "No modules active",
                     Icon = sConfig.Icon or "cpu",
                     Glow = sConfig.Glow ~= false,
+                    Menu = sConfig.Menu,
                 })
 
                 Window:OnActiveModulesChanged(function(count, total, names)
