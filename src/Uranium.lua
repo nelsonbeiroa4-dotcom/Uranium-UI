@@ -434,12 +434,13 @@ local function AddCardGlow(cardFrame, cardStroke, cornerRadius, initialEnabled)
         })
         topHighlight.BackgroundColor3 = T.Accent
         if cardStroke and strokeGrad then
-            strokeGrad.Enabled = enabled
             strokeGrad.Color = ColorSequence.new({
                 ColorSequenceKeypoint.new(0, BlendColor(T.Accent, T.CardStroke, 0.35)),
                 ColorSequenceKeypoint.new(0.45, T.CardStroke),
                 ColorSequenceKeypoint.new(1, T.CardStroke),
             })
+            strokeGrad.Enabled = enabled
+            strokeGrad.Parent = enabled and cardStroke or nil
             cardStroke.Color = enabled and Color3.fromRGB(255, 255, 255) or T.CardStroke
         end
     end
@@ -891,8 +892,8 @@ function Uranium:CreateWindow(config)
         Active = true,
         Selectable = false,
         Visible = false,
-        ZIndex = 65,
-        Parent = WindowSurface,
+        ZIndex = 200,
+        Parent = ScreenGui,
     }, {
         Create("UIPadding", {
             PaddingTop = UDim.new(0, 7),
@@ -913,6 +914,7 @@ function Uranium:CreateWindow(config)
 
     local currentStatAnchor = nil
     local statMenuNodes = {}
+    local statMenuOpenedAt = 0
 
     local function CloseStatMenu()
         StatMenu.Visible = false
@@ -1024,6 +1026,8 @@ function Uranium:CreateWindow(config)
                         hoverTween:Cancel()
                         hoverTween = nil
                     end
+                    -- Fully transparent GuiButtons are not clickable.
+                    if target >= 1 then target = 0.99 end
                     if anim then
                         hoverTween = Tween(btn, 0.12, { BackgroundTransparency = target })
                     else
@@ -1079,16 +1083,17 @@ function Uranium:CreateWindow(config)
             end
         end
 
-        local scale = math.max(UIScale.Scale, 0.01)
-        local relX = (anchorBtn.AbsolutePosition.X + anchorBtn.AbsoluteSize.X - WindowSurface.AbsolutePosition.X) / scale
-        local relY = (anchorBtn.AbsolutePosition.Y + anchorBtn.AbsoluteSize.Y - WindowSurface.AbsolutePosition.Y) / scale + 6
+        -- ScreenGui is not scaled; AbsolutePosition is already in screen pixels.
+        local relX = anchorBtn.AbsolutePosition.X + anchorBtn.AbsoluteSize.X
+        local relY = anchorBtn.AbsolutePosition.Y + anchorBtn.AbsoluteSize.Y + 6
         StatMenu.Position = UDim2.fromOffset(relX, relY)
         currentStatAnchor = anchorBtn
+        statMenuOpenedAt = os.clock()
         StatMenu.Visible = true
     end
 
     Track(UserInputService.InputBegan:Connect(function(inp)
-        if StatMenu.Visible and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then
+        if StatMenu.Visible and (os.clock() - statMenuOpenedAt) > 0.2 and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then
             local pos = inp.Position
             local mPos, mSize = StatMenu.AbsolutePosition, StatMenu.AbsoluteSize
             local insideMenu = pos.X >= mPos.X and pos.X <= mPos.X + mSize.X and pos.Y >= mPos.Y and pos.Y <= mPos.Y + mSize.Y
@@ -1918,7 +1923,6 @@ function Uranium:CreateWindow(config)
         end
 
         AccountMenu.Visible = false
-        CloseStatMenu()
 
         if isVisible then
             MainFrame.Visible = true
@@ -2011,7 +2015,6 @@ function Uranium:CreateWindow(config)
     local function SetSidebarCollapsed(state)
         sidebarCollapsed = state
         AccountMenu.Visible = false
-        CloseStatMenu()
         local targetW = sidebarCollapsed and sidebarCollapsedW or sidebarExpandedW
 
         Tween(Sidebar, 0.24, { Size = UDim2.new(0, targetW, 1, -20) })
@@ -2114,7 +2117,6 @@ function Uranium:CreateWindow(config)
 
     local function SelectTab(tabObj)
         if Window._ActiveTab == tabObj then return end
-        CloseStatMenu()
         for _, t in ipairs(Window._Tabs) do
             local isTarget = (t == tabObj)
             t._Page.Visible = isTarget
@@ -2337,14 +2339,12 @@ function Uranium:CreateWindow(config)
                 local isGlow = sConfig.Glow == true
                 local menuItems = sConfig.Menu
 
-                local card = Create("TextButton", {
+                -- Frame, not TextButton: a parent GuiButton swallows clicks meant for the ⋮ button.
+                local card = Create("Frame", {
                     Name = "StatCard",
                     BackgroundColor3 = Uranium.Theme.CardBg,
                     Size = UDim2.new(1, 0, 1, 0),
-                    Text = "",
-                    AutoButtonColor = false,
-                    Active = true,
-                    Selectable = false,
+                    Active = false,
                     ClipsDescendants = true,
                     ZIndex = 6,
                     Parent = rowFrame,
@@ -2407,43 +2407,61 @@ function Uranium:CreateWindow(config)
                     return type(menuItems) == "function" or (type(menuItems) == "table" and #menuItems > 0)
                 end
 
+                -- Parent is the card (not the padded content) so the hitbox sits on the visible dots.
+                -- BackgroundTransparency must stay below 1 or Roblox skips hit-testing.
                 local dotsBtn = Create("TextButton", {
                     Name = "MenuButton",
                     BackgroundColor3 = Uranium.Theme.ElementBg,
-                    BackgroundTransparency = 1,
-                    Position = UDim2.new(1, -24, 0, 2),
-                    Size = UDim2.fromOffset(26, 26),
+                    BackgroundTransparency = 0.99,
+                    Position = UDim2.new(1, -38, 0, 8),
+                    Size = UDim2.fromOffset(30, 30),
                     Text = "",
                     AutoButtonColor = false,
+                    Active = true,
+                    Selectable = false,
                     Visible = HasMenu(),
-                    ZIndex = 9,
-                    Parent = content,
+                    ZIndex = 20,
+                    Parent = card,
                 })
-                AddCorner(dotsBtn, 7)
+                AddCorner(dotsBtn, 8)
 
                 local dotsIcon = Create("ImageLabel", {
                     BackgroundTransparency = 1,
-                    Size = UDim2.fromOffset(14, 14),
+                    Size = UDim2.fromOffset(15, 15),
                     Position = UDim2.fromScale(0.5, 0.5),
                     AnchorPoint = Vector2.new(0.5, 0.5),
-                    ZIndex = 10,
+                    Active = false,
+                    ZIndex = 21,
                     Parent = dotsBtn,
                 })
+                pcall(function() dotsIcon.Interactable = false end)
                 ApplyIcon(dotsIcon, "more-vertical", Uranium.Theme.TextMuted)
 
                 local dotsTween = nil
                 dotsBtn.MouseEnter:Connect(function()
                     if dotsTween then dotsTween:Cancel() end
-                    dotsTween = Tween(dotsBtn, 0.12, { BackgroundTransparency = 0.4 })
+                    dotsTween = Tween(dotsBtn, 0.12, { BackgroundTransparency = 0.35 })
                     Tween(dotsIcon, 0.12, { ImageColor3 = Uranium.Theme.TextPrimary })
                 end)
                 dotsBtn.MouseLeave:Connect(function()
                     if dotsTween then dotsTween:Cancel() end
-                    dotsTween = Tween(dotsBtn, 0.12, { BackgroundTransparency = 1 })
+                    dotsTween = Tween(dotsBtn, 0.12, { BackgroundTransparency = 0.99 })
                     Tween(dotsIcon, 0.12, { ImageColor3 = Uranium.Theme.TextMuted })
                 end)
-                dotsBtn.MouseButton1Click:Connect(function()
-                    OpenStatMenu(dotsBtn, menuItems)
+                local lastDotsFire = 0
+                local function FireDotsMenu()
+                    local now = os.clock()
+                    if now - lastDotsFire < 0.2 then return end
+                    lastDotsFire = now
+                    OpenStatMenu(dotsBtn, function()
+                        return menuItems
+                    end)
+                end
+                dotsBtn.MouseButton1Click:Connect(FireDotsMenu)
+                dotsBtn.InputBegan:Connect(function(input)
+                    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                        FireDotsMenu()
+                    end
                 end)
 
                 local titleLbl = Create("TextLabel", {
