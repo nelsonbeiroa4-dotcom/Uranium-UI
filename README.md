@@ -8,7 +8,7 @@
   Dark bento-style UI library for Roblox scripts. Built around a fixed draggable sidebar, live search bar, configurable stat cards, and modular addons (<code>ThemeManager</code>, <code>SaveManager</code>, <code>Watermark</code>, <code>KeybindList</code>).
 </p>
 
-<img width="955" height="691" alt="Captura de pantalla 2026-11-29 030715" src="https://github.com/user-attachments/assets/0e701326-bf50-4806-8998-33c98fff0fc9" />
+<img width="966" height="717" alt="image" src="https://github.com/user-attachments/assets/e2e009d5-6822-4b90-af76-d13b7c6ba120" />
 
 ## Executor Quick Start
 
