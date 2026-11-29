@@ -1,3 +1,6 @@
+local HttpService = game:GetService("HttpService")
+local TeleportService = game:GetService("TeleportService")
+local StatsService = game:GetService("Stats")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
@@ -45,7 +48,12 @@ local SettingsTab  = SystemCat:CreateTab({ Name = "Settings", Icon = "settings" 
 
 -- DASHBOARD
 local Stats = DashboardTab:AddStatRow()
-Stats:AddActiveModulesStat({ Title = "Active Modules", Icon = "cpu", Glow = true })
+
+local ActiveStat = Stats:AddActiveModulesStat({
+    Title = "Active Modules",
+    Icon = "cpu",
+    Glow = true,
+})
 
 local PlayersStat = Stats:AddStat({
     Title = "Server Players",
@@ -55,7 +63,7 @@ local PlayersStat = Stats:AddStat({
     Icon = "users",
 })
 
-local FpsStat = Stats:AddStat({
+local PerfStat = Stats:AddStat({
     Title = "Client FPS",
     Value = "60",
     Badge = "Optimal",
@@ -63,46 +71,245 @@ local FpsStat = Stats:AddStat({
     Icon = "activity",
 })
 
+-- 1) Menú de Active Modules
+ActiveStat:SetMenu({
+    { Header = "MODULES" },
+    {
+        Title = "Disable All Modules",
+        Icon = "power",
+        Style = "Danger",
+        Callback = function()
+            local n = Window:DisableAllModules()
+            Uranium:Notify({
+                Title = "Modules Disabled",
+                Content = n > 0 and ("Turned off " .. tostring(n) .. " module(s).") or "No active modules to disable.",
+                Type = n > 0 and "Warning" or "Info",
+                Duration = 2.5,
+            })
+        end,
+    },
+    {
+        Title = "Show Modules HUD",
+        Icon = "list",
+        KeepOpen = true,
+        Checked = function()
+            return KeybindList and KeybindList.Visible
+        end,
+        Callback = function()
+            if KeybindList then
+                local nextState = not KeybindList.Visible
+                KeybindList:SetVisible(nextState)
+                if Uranium.Flags.UI_ShowKeybindList then
+                    Uranium.Flags.UI_ShowKeybindList:SetValue(nextState, true)
+                end
+            end
+        end,
+    },
+    {
+        Title = "Copy Active List",
+        Icon = "copy",
+        Callback = function()
+            local count, _, names = Window:GetActiveModules()
+            local txt = count > 0 and table.concat(names, ", ") or "None"
+            if setclipboard then pcall(setclipboard, txt) end
+            Uranium:Notify({ Title = "Active Modules", Content = txt, Type = "Info", Duration = 2.5 })
+        end,
+    },
+    { Divider = true },
+    {
+        Title = "Card Glow",
+        Icon = "sparkles",
+        KeepOpen = true,
+        Checked = function() return ActiveStat:GetGlow() end,
+        Callback = function() ActiveStat:SetGlow(not ActiveStat:GetGlow()) end,
+    },
+})
+
+-- 2) Menú de Server Players
+local function ServerHop()
+    Uranium:Notify({ Title = "Server Hop", Content = "Searching for another server...", Type = "Info", Duration = 2.5 })
+    local ok, data = pcall(function()
+        local url = string.format("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100", game.PlaceId)
+        return HttpService:JSONDecode(game:HttpGet(url))
+    end)
+    if ok and data and type(data.data) == "table" then
+        for _, srv in ipairs(data.data) do
+            if srv.id ~= game.JobId and srv.playing < srv.maxPlayers then
+                TeleportService:TeleportToPlaceInstance(game.PlaceId, srv.id, Players.LocalPlayer)
+                return
+            end
+        end
+    end
+    Uranium:Notify({ Title = "Server Hop", Content = "No available server found.", Type = "Warning", Duration = 3 })
+end
+
+PlayersStat:SetMenu({
+    { Header = "SERVER" },
+    {
+        Title = "Rejoin Server",
+        Icon = "refresh-cw",
+        Callback = function()
+            TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, Players.LocalPlayer)
+        end,
+    },
+    {
+        Title = "Server Hop",
+        Icon = "globe",
+        Callback = ServerHop,
+    },
+    { Divider = true },
+    {
+        Title = "Copy JobId",
+        Icon = "copy",
+        Callback = function()
+            if setclipboard then pcall(setclipboard, tostring(game.JobId)) end
+            Uranium:Notify({ Title = "JobId Copied", Content = tostring(game.JobId), Type = "Success", Duration = 2.5 })
+        end,
+    },
+    {
+        Title = "Copy Join Script",
+        Icon = "code",
+        Callback = function()
+            local joinCode = string.format(
+                'game:GetService("TeleportService"):TeleportToPlaceInstance(%d, "%s", game.Players.LocalPlayer)',
+                game.PlaceId,
+                tostring(game.JobId)
+            )
+            if setclipboard then pcall(setclipboard, joinCode) end
+            Uranium:Notify({ Title = "Join Script Copied", Content = "Ready to paste in executor.", Type = "Success", Duration = 2.5 })
+        end,
+    },
+    { Divider = true },
+    {
+        Title = "Card Glow",
+        Icon = "sparkles",
+        KeepOpen = true,
+        Checked = function() return PlayersStat:GetGlow() end,
+        Callback = function() PlayersStat:SetGlow(not PlayersStat:GetGlow()) end,
+    },
+})
+
+-- 3) Menú de Client Telemetry (FPS / Ping / RAM + FPS Cap)
+local perfMode = "FPS" -- "FPS" | "Ping" | "Memory"
+local currentFpsCap = 0
+
+local function ApplyFpsCap(cap)
+    currentFpsCap = cap
+    if setfpscap then
+        pcall(setfpscap, cap)
+        Uranium:Notify({
+            Title = "FPS Cap Updated",
+            Content = cap == 0 and "Uncapped FPS." or ("Locked to " .. tostring(cap) .. " FPS."),
+            Type = "Success",
+            Duration = 2,
+        })
+    else
+        Uranium:Notify({ Title = "Unsupported", Content = "Your executor does not support setfpscap.", Type = "Warning", Duration = 2.5 })
+    end
+end
+
+PerfStat:SetMenu({
+    { Header = "METRIC MODE" },
+    {
+        Title = "Client FPS",
+        Icon = "activity",
+        KeepOpen = true,
+        Checked = function() return perfMode == "FPS" end,
+        Callback = function()
+            perfMode = "FPS"
+            PerfStat:SetTitle("Client FPS")
+            PerfStat:SetIcon("activity")
+            PerfStat:SetSubtext("Real-time frame monitor")
+        end,
+    },
+    {
+        Title = "Network Ping",
+        Icon = "wifi",
+        KeepOpen = true,
+        Checked = function() return perfMode == "Ping" end,
+        Callback = function()
+            perfMode = "Ping"
+            PerfStat:SetTitle("Network Ping")
+            PerfStat:SetIcon("wifi")
+            PerfStat:SetSubtext("Server latency in ms")
+        end,
+    },
+    {
+        Title = "Client Memory",
+        Icon = "hard-drive",
+        KeepOpen = true,
+        Checked = function() return perfMode == "Memory" end,
+        Callback = function()
+            perfMode = "Memory"
+            PerfStat:SetTitle("Client Memory")
+            PerfStat:SetIcon("hard-drive")
+            PerfStat:SetSubtext("Total Roblox RAM usage")
+        end,
+    },
+    { Divider = true },
+    { Header = "FPS CAP" },
+    { Title = "60 FPS",  KeepOpen = true, Checked = function() return currentFpsCap == 60 end,  Callback = function() ApplyFpsCap(60) end },
+    { Title = "144 FPS", KeepOpen = true, Checked = function() return currentFpsCap == 144 end, Callback = function() ApplyFpsCap(144) end },
+    { Title = "240 FPS", KeepOpen = true, Checked = function() return currentFpsCap == 240 end, Callback = function() ApplyFpsCap(240) end },
+    { Title = "Uncap",   KeepOpen = true, Checked = function() return currentFpsCap == 0 end,   Callback = function() ApplyFpsCap(0) end },
+    { Divider = true },
+    {
+        Title = "Show Watermark",
+        Icon = "eye",
+        KeepOpen = true,
+        Checked = function() return Watermark and Watermark.Visible end,
+        Callback = function()
+            if Watermark then
+                local nextState = not Watermark.Visible
+                Watermark:SetVisible(nextState)
+                if Uranium.Flags.UI_ShowWatermark then
+                    Uranium.Flags.UI_ShowWatermark:SetValue(nextState, true)
+                end
+            end
+        end,
+    },
+    {
+        Title = "Card Glow",
+        Icon = "sparkles",
+        KeepOpen = true,
+        Checked = function() return PerfStat:GetGlow() end,
+        Callback = function() PerfStat:SetGlow(not PerfStat:GetGlow()) end,
+    },
+})
+
+-- Actualización en vivo según el modo seleccionado en PerfStat
 task.spawn(function()
     local frames = 0
     local conn = RunService.RenderStepped:Connect(function() frames += 1 end)
     while task.wait(1) do
-        FpsStat:SetValue(frames)
-        FpsStat:SetBadge(frames >= 50 and "Optimal" or "Low", frames >= 50 and "Accent" or "Negative")
         PlayersStat:SetValue(#Players:GetPlayers())
+
+        if perfMode == "FPS" then
+            PerfStat:SetValue(frames)
+            PerfStat:SetBadge(frames >= 50 and "Optimal" or "Low", frames >= 50 and "Accent" or "Negative")
+        elseif perfMode == "Ping" then
+            local ok, ping = pcall(function()
+                return math.floor(StatsService.Network.ServerStatsItem["Data Ping"]:GetValue())
+            end)
+            ping = ok and ping or 0
+            PerfStat:SetValue(tostring(ping) .. " ms")
+            PerfStat:SetBadge(
+                ping <= 90 and "Good" or (ping <= 180 and "Fair" or "High"),
+                ping <= 90 and "Accent" or (ping <= 180 and "Warning" or "Negative")
+            )
+        elseif perfMode == "Memory" then
+            local ok, mem = pcall(function()
+                return math.floor(StatsService:GetTotalMemoryUsageMb())
+            end)
+            mem = ok and mem or 0
+            PerfStat:SetValue(tostring(mem) .. " MB")
+            PerfStat:SetBadge(mem < 1500 and "Stable" or "Heavy", mem < 1500 and "Accent" or "Warning")
+        end
+
         frames = 0
     end
     conn:Disconnect()
 end)
-
-local QuickSection = DashboardTab:AddSection({
-    Title = "Quick Actions",
-    Subtitle = "Core toggles & client utilities",
-    Icon = "sparkles",
-    Side = "Left",
-})
-QuickSection:AddToggle({ Title = "Anti-AFK Protection", Description = "Prevents idle kick", Default = true, Flag = "AntiAFK" })
-QuickSection:AddToggle({ Title = "Auto-Farm Loop", Description = "Toggle with keybind", Default = false, Keybind = Enum.KeyCode.G, Flag = "AutoFarm" })
-QuickSection:AddButton({
-    Title = "Test Notification",
-    Icon = "bell",
-    Style = "Primary",
-    Callback = function()
-        Uranium:Notify({ Title = "Uranium v2.3", Content = "Todo funcionando correctamente.", Type = "Success", Duration = 3 })
-    end,
-})
-
-local PerfSection = DashboardTab:AddSection({
-    Title = "Session Telemetry",
-    Subtitle = "Live client breakdown",
-    Icon = "bar-chart-2",
-    Side = "Right",
-})
-PerfSection:AddProgress({ Title = "Script Efficiency", Value = 94, Max = 100, Suffix = "%" })
-PerfSection:AddParagraph({
-    Title = "Uranium v2.3",
-    Content = "Cursor desbloqueado y clics bloqueados al juego automáticamente mientras la UI está abierta.",
-})
 
 -- COMBAT / MOVEMENT / VISUALS
 local AimSec = CombatTab:AddSection({ Title = "Targeting", Icon = "target", Side = "Left", Glow = true })
