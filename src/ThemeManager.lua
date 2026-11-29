@@ -1,103 +1,123 @@
 --[[
-    Uranium ThemeManager
-    Obsidian-style live Theme Manager with Built-in Presets & Custom Theme Files
+    Uranium UI - Advanced ThemeManager v2.5
+    Live theme editor, built-in presets, JSON persistence & clipboard share
 ]]
 
 local HttpService = game:GetService("HttpService")
 
 local ThemeManager = {
-    Folder = "Uranium",
     Library = nil,
-    BuiltInThemes = {
-        ["Uranium"] = {
-            Accent        = "#A3E635",
-            WindowBg      = "#0D0F0D",
-            SidebarBg     = "#161816",
-            CardBg        = "#161816",
-            ElementBg     = "#1D201D",
-            CardStroke    = "#252925",
-            TextPrimary   = "#F4F7F4",
-        },
-        ["Obsidian"] = {
-            Accent        = "#7C5CFF",
-            WindowBg      = "#0C0C10",
-            SidebarBg     = "#14141B",
-            CardBg        = "#14141B",
-            ElementBg     = "#1C1C26",
-            CardStroke    = "#262634",
-            TextPrimary   = "#F3F3F9",
-        },
-        ["Crimson"] = {
-            Accent        = "#F43F5E",
-            WindowBg      = "#0F0C0D",
-            SidebarBg     = "#181315",
-            CardBg        = "#181315",
-            ElementBg     = "#221A1D",
-            CardStroke    = "#312428",
-            TextPrimary   = "#FAF4F5",
-        },
-        ["Cyber Cyan"] = {
-            Accent        = "#22D3EE",
-            WindowBg      = "#0A0F12",
-            SidebarBg     = "#11191E",
-            CardBg        = "#11191E",
-            ElementBg     = "#18242B",
-            CardStroke    = "#22333D",
-            TextPrimary   = "#F0FAFC",
-        },
-        ["Amber Gold"] = {
-            Accent        = "#F59E0B",
-            WindowBg      = "#0F0E0B",
-            SidebarBg     = "#181612",
-            CardBg        = "#181612",
-            ElementBg     = "#221F18",
-            CardStroke    = "#322D22",
-            TextPrimary   = "#FAF8F2",
-        },
-        ["Emerald"] = {
-            Accent        = "#10B981",
-            WindowBg      = "#0B0F0E",
-            SidebarBg     = "#121A17",
-            CardBg        = "#121A17",
-            ElementBg     = "#192420",
-            CardStroke    = "#24352E",
-            TextPrimary   = "#F2FAF7",
-        },
-        ["Rose"] = {
-            Accent        = "#EC4899",
-            WindowBg      = "#100C10",
-            SidebarBg     = "#1A141A",
-            CardBg        = "#1A141A",
-            ElementBg     = "#241C24",
-            CardStroke    = "#342734",
-            TextPrimary   = "#FAF4FA",
-        },
-        ["Monochrome"] = {
-            Accent        = "#E5E7EB",
-            WindowBg      = "#0B0B0B",
-            SidebarBg     = "#141414",
-            CardBg        = "#141414",
-            ElementBg     = "#1E1E1E",
-            CardStroke    = "#2B2B2B",
-            TextPrimary   = "#FAFAFA",
-        },
+    Folder = "Uranium",
+    CurrentPreset = "Uranium Lime",
+    _Pickers = {},
+    _UpdatingPickers = false,
+}
+
+ThemeManager.ThemeFields = {
+    { Key = "Accent",        Title = "Accent Color" },
+    { Key = "WindowBg",      Title = "Window Background" },
+    { Key = "SidebarBg",     Title = "Sidebar Background" },
+    { Key = "CardBg",        Title = "Card Background" },
+    { Key = "ElementBg",     Title = "Element Background" },
+    { Key = "CardStroke",    Title = "Border / Stroke" },
+    { Key = "TextPrimary",   Title = "Primary Text" },
+    { Key = "TextSecondary", Title = "Secondary Text" },
+}
+
+ThemeManager.Presets = {
+    ["Uranium Lime"] = {
+        WindowBg      = "#0D0F0D",
+        SidebarBg     = "#161816",
+        CardBg        = "#161816",
+        ElementBg     = "#1D201D",
+        CardStroke    = "#252925",
+        ActiveTabBg   = "#F6F8F6",
+        ActiveTabText = "#0F110F",
+        TextPrimary   = "#F4F7F4",
+        TextSecondary = "#B0B6B0",
+        TextMuted     = "#848A84",
+        Accent        = "#A3E635",
     },
-    ThemeFields = {
-        { Key = "Accent",      Flag = "Theme_Accent",      Title = "Accent Color" },
-        { Key = "WindowBg",    Flag = "Theme_WindowBg",    Title = "Background Color" },
-        { Key = "SidebarBg",   Flag = "Theme_SidebarBg",   Title = "Sidebar Color" },
-        { Key = "CardBg",      Flag = "Theme_CardBg",      Title = "Card Color" },
-        { Key = "ElementBg",   Flag = "Theme_ElementBg",   Title = "Element Color" },
-        { Key = "CardStroke",  Flag = "Theme_CardStroke",  Title = "Outline Color" },
-        { Key = "TextPrimary", Flag = "Theme_TextPrimary", Title = "Font Color" },
+    ["Obsidian Violet"] = {
+        WindowBg      = "#0C0B10",
+        SidebarBg     = "#14121B",
+        CardBg        = "#14121B",
+        ElementBg     = "#1C1926",
+        CardStroke    = "#2B263B",
+        ActiveTabBg   = "#F3F1FA",
+        ActiveTabText = "#100E16",
+        TextPrimary   = "#F4F2FA",
+        TextSecondary = "#B2ACC4",
+        TextMuted     = "#7D7691",
+        Accent        = "#A78BFA",
+    },
+    ["Cyber Cyan"] = {
+        WindowBg      = "#090E12",
+        SidebarBg     = "#10171E",
+        CardBg        = "#10171E",
+        ElementBg     = "#17212B",
+        CardStroke    = "#223240",
+        ActiveTabBg   = "#EFF8FF",
+        ActiveTabText = "#0A1118",
+        TextPrimary   = "#F0F8FF",
+        TextSecondary = "#9EB7CC",
+        TextMuted     = "#688299",
+        Accent        = "#22D3EE",
+    },
+    ["Crimson Core"] = {
+        WindowBg      = "#100B0C",
+        SidebarBg     = "#191113",
+        CardBg        = "#191113",
+        ElementBg     = "#24171A",
+        CardStroke    = "#362226",
+        ActiveTabBg   = "#FDF2F2",
+        ActiveTabText = "#140B0C",
+        TextPrimary   = "#FAF2F2",
+        TextSecondary = "#C4A7AB",
+        TextMuted     = "#8A6D72",
+        Accent        = "#FB7185",
+    },
+    ["Amber Gold"] = {
+        WindowBg      = "#0F0D0A",
+        SidebarBg     = "#181510",
+        CardBg        = "#181510",
+        ElementBg     = "#221E16",
+        CardStroke    = "#332C20",
+        ActiveTabBg   = "#FEFCE8",
+        ActiveTabText = "#14110B",
+        TextPrimary   = "#FAF7F0",
+        TextSecondary = "#C2B9A5",
+        TextMuted     = "#877E6B",
+        Accent        = "#FBBF24",
+    },
+    ["Monochrome"] = {
+        WindowBg      = "#0A0A0A",
+        SidebarBg     = "#141414",
+        CardBg        = "#141414",
+        ElementBg     = "#1E1E1E",
+        CardStroke    = "#2E2E2E",
+        ActiveTabBg   = "#FFFFFF",
+        ActiveTabText = "#0A0A0A",
+        TextPrimary   = "#F5F5F5",
+        TextSecondary = "#B5B5B5",
+        TextMuted     = "#7A7A7A",
+        Accent        = "#E5E5E5",
     },
 }
 
-local function HasFS()
-    return isfolder and makefolder and isfile and writefile and readfile and listfiles and delfile
+-- ============================================================================
+-- HELPERS (Color & Safe Filesystem)
+-- ============================================================================
+local function ColorToHex(c)
+    return string.format(
+        "#%02X%02X%02X",
+        math.floor(c.R * 255 + 0.5),
+        math.floor(c.G * 255 + 0.5),
+        math.floor(c.B * 255 + 0.5)
+    )
 end
 
-local function HexToColor3(hex)
+local function HexToColor(hex)
     hex = tostring(hex or ""):gsub("#", "")
     if #hex == 6 then
         local r = tonumber(hex:sub(1, 2), 16)
@@ -110,8 +130,36 @@ local function HexToColor3(hex)
     return nil
 end
 
-local function Color3ToHex(c)
-    return string.format("#%02X%02X%02X", math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5))
+local function HasFS()
+    return type(makefolder) == "function"
+        and type(isfolder) == "function"
+        and type(writefile) == "function"
+        and type(readfile) == "function"
+        and type(isfile) == "function"
+        and type(listfiles) == "function"
+end
+
+local function NormalizePath(p)
+    return (tostring(p or ""):gsub("\\", "/"))
+end
+
+function ThemeManager:_EnsureFolders()
+    if not HasFS() then return false end
+    local parts = string.split(NormalizePath(self.Folder) .. "/themes", "/")
+    local acc = ""
+    for _, part in ipairs(parts) do
+        if part ~= "" then
+            acc = (acc == "") and part or (acc .. "/" .. part)
+            if not isfolder(acc) then
+                pcall(makefolder, acc)
+            end
+        end
+    end
+    return true
+end
+
+function ThemeManager:_ThemesDir()
+    return NormalizePath(self.Folder) .. "/themes"
 end
 
 function ThemeManager:SetLibrary(lib)
@@ -119,244 +167,311 @@ function ThemeManager:SetLibrary(lib)
 end
 
 function ThemeManager:SetFolder(folder)
-    self.Folder = tostring(folder or "Uranium")
-    self:BuildFolderTree()
+    self.Folder = folder or "Uranium"
+    self:_EnsureFolders()
 end
 
-function ThemeManager:BuildFolderTree()
-    if not HasFS() then return end
-    local sub = (self == ThemeManager) and "/themes" or "/settings"
-    local paths = { self.Folder, self.Folder .. sub }
-    for _, p in ipairs(paths) do
-        local parts = string.split(p, "/")
-        local cur = ""
-        for _, part in ipairs(parts) do
-            cur = (cur == "") and part or (cur .. "/" .. part)
-            local ok, exists = pcall(isfolder, cur)
-            if not ok or not exists then
-                pcall(makefolder, cur)
-            end
+-- ============================================================================
+-- APPLY / SYNC / SERIALIZE
+-- ============================================================================
+function ThemeManager:_SyncPickersFromLibrary()
+    if not self.Library then return end
+    self._UpdatingPickers = true
+    for key, picker in pairs(self._Pickers) do
+        local col = self.Library.Theme[key]
+        if col and typeof(col) == "Color3" then
+            picker:SetValue(col, true)
         end
     end
+    self._UpdatingPickers = false
 end
 
+function ThemeManager:ApplyThemeTable(rawTable)
+    if not self.Library or type(rawTable) ~= "table" then return false end
+    local parsed = {}
+    for k, v in pairs(rawTable) do
+        if typeof(v) == "Color3" then
+            parsed[k] = v
+        elseif type(v) == "string" then
+            local col = HexToColor(v)
+            if col then parsed[k] = col end
+        end
+    end
+    self.Library:ApplyTheme(parsed)
+    self:_SyncPickersFromLibrary()
+    return true
+end
+
+function ThemeManager:ApplyPreset(name)
+    local preset = self.Presets[name]
+    if not preset then return false end
+    self.CurrentPreset = name
+    return self:ApplyThemeTable(preset)
+end
+
+function ThemeManager:ExportThemeJSON()
+    if not self.Library then return "{}" end
+    local out = {}
+    for _, field in ipairs(self.ThemeFields) do
+        local col = self.Library.Theme[field.Key]
+        if typeof(col) == "Color3" then
+            out[field.Key] = ColorToHex(col)
+        end
+    end
+    return HttpService:JSONEncode(out)
+end
+
+function ThemeManager:ImportThemeJSON(jsonStr)
+    local ok, decoded = pcall(function()
+        return HttpService:JSONDecode(tostring(jsonStr or ""))
+    end)
+    if not ok or type(decoded) ~= "table" then
+        return false, "Invalid JSON format"
+    end
+    self:ApplyThemeTable(decoded)
+    return true, "Theme imported"
+end
+
+-- ============================================================================
+-- CUSTOM THEME FILES
+-- ============================================================================
 function ThemeManager:GetCustomThemes()
     local list = {}
-    if not HasFS() then return list end
-    self:BuildFolderTree()
-    local ok, files = pcall(listfiles, self.Folder .. "/themes")
-    if ok and type(files) == "table" then
-        for _, file in ipairs(files) do
-            local normalized = tostring(file):gsub("\\", "/")
-            local name = normalized:match("([^/]+)%.json$")
-            if name then
-                table.insert(list, name)
-            end
+    if not self:_EnsureFolders() then return list end
+    local ok, files = pcall(listfiles, self:_ThemesDir())
+    if not ok or type(files) ~= "table" then return list end
+    for _, file in ipairs(files) do
+        local norm = NormalizePath(file)
+        local name = norm:match("([^/]+)%.json$")
+        if name then
+            table.insert(list, name)
         end
     end
     table.sort(list)
     return list
 end
 
-function ThemeManager:GetAllThemeNames()
-    local names = {}
-    for k in pairs(self.BuiltInThemes) do
-        table.insert(names, k)
-    end
-    table.sort(names, function(a, b)
-        if a == "Uranium" then return true end
-        if b == "Uranium" then return false end
-        return a < b
-    end)
-    for _, custom in ipairs(self:GetCustomThemes()) do
-        if not self.BuiltInThemes[custom] then
-            table.insert(names, custom)
-        end
-    end
-    return names
-end
-
-function ThemeManager:ApplyTheme(name)
-    if not self.Library then return false end
-
-    local data = self.BuiltInThemes[name]
-    if not data and HasFS() then
-        local filePath = self.Folder .. "/themes/" .. tostring(name) .. ".json"
-        if isfile(filePath) then
-            local ok, decoded = pcall(function()
-                return HttpService:JSONDecode(readfile(filePath))
-            end)
-            if ok and type(decoded) == "table" then
-                data = decoded
-            end
-        end
-    end
-
-    if not data then return false end
-
-    local colorMap = {}
-    for _, field in ipairs(self.ThemeFields) do
-        local hex = data[field.Key]
-        local col = hex and HexToColor3(hex)
-        if col then
-            colorMap[field.Key] = col
-            local flagObj = self.Library.Flags[field.Flag]
-            if flagObj and flagObj.SetValue then
-                flagObj:SetValue(col, true)
-            end
-        end
-    end
-
-    self.Library:ApplyTheme(colorMap)
-    return true
-end
-
 function ThemeManager:SaveCustomTheme(name)
-    if not self.Library then return false, "Library not set" end
-    name = tostring(name or ""):gsub("^%s+", ""):gsub("%s+$", "")
-    if name == "" then return false, "Theme name cannot be empty" end
-    if not HasFS() then return false, "Executor filesystem unavailable" end
+    if not HasFS() then return false, "Filesystem API unavailable" end
+    name = tostring(name or ""):gsub("[^%w%-%_ ]", ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if name == "" then return false, "Enter a theme name" end
+    self:_EnsureFolders()
+    local path = self:_ThemesDir() .. "/" .. name .. ".json"
+    local ok, err = pcall(writefile, path, self:ExportThemeJSON())
+    return ok, ok and ("Saved '" .. name .. "'") or tostring(err)
+end
 
-    self:BuildFolderTree()
-    local payload = {}
-    for _, field in ipairs(self.ThemeFields) do
-        local col = self.Library.Theme[field.Key]
-        if typeof(col) == "Color3" then
-            payload[field.Key] = Color3ToHex(col)
-        end
-    end
-
-    local ok, err = pcall(function()
-        writefile(self.Folder .. "/themes/" .. name .. ".json", HttpService:JSONEncode(payload))
-    end)
-    return ok, err
+function ThemeManager:LoadCustomTheme(name)
+    if not HasFS() then return false, "Filesystem API unavailable" end
+    local path = self:_ThemesDir() .. "/" .. tostring(name or "") .. ".json"
+    if not isfile(path) then return false, "Theme not found" end
+    local ok, content = pcall(readfile, path)
+    if not ok then return false, "Could not read file" end
+    return self:ImportThemeJSON(content)
 end
 
 function ThemeManager:DeleteCustomTheme(name)
-    if not HasFS() then return false, "Executor filesystem unavailable" end
-    if self.BuiltInThemes[name] then return false, "Cannot delete a built-in theme" end
-    local path = self.Folder .. "/themes/" .. tostring(name) .. ".json"
-    if isfile(path) then
-        pcall(delfile, path)
-        return true
-    end
-    return false, "Theme file not found"
+    if type(delfile) ~= "function" then return false, "delfile unavailable" end
+    local path = self:_ThemesDir() .. "/" .. tostring(name or "") .. ".json"
+    if not isfile(path) then return false, "Theme not found" end
+    local ok = pcall(delfile, path)
+    return ok, ok and ("Deleted '" .. name .. "'") or "Delete failed"
 end
 
-function ThemeManager:SaveDefault(name)
-    if not HasFS() then return false end
-    self:BuildFolderTree()
-    pcall(writefile, self.Folder .. "/themes/default.txt", tostring(name))
-    return true
+function ThemeManager:SaveDefault(presetOrCustom, isCustom)
+    if not HasFS() then return end
+    self:_EnsureFolders()
+    local payload = HttpService:JSONEncode({
+        Name = presetOrCustom,
+        Custom = isCustom == true,
+    })
+    pcall(writefile, self:_ThemesDir() .. "/_default.txt", payload)
 end
 
 function ThemeManager:LoadDefault()
     if not HasFS() then return end
-    local path = self.Folder .. "/themes/default.txt"
-    if isfile(path) then
-        local ok, name = pcall(readfile, path)
-        if ok and name and name ~= "" then
-            name = name:gsub("^%s+", ""):gsub("%s+$", "")
-            self:ApplyTheme(name)
-            if self.Library and self.Library.Flags["Theme_List"] then
-                self.Library.Flags["Theme_List"]:SetValue(name, true)
-            end
+    local path = self:_ThemesDir() .. "/_default.txt"
+    if not isfile(path) then return end
+    local ok, raw = pcall(readfile, path)
+    if not ok then return end
+    local decOk, data = pcall(HttpService.JSONDecode, HttpService, raw)
+    if decOk and type(data) == "table" and data.Name then
+        if data.Custom then
+            self:LoadCustomTheme(data.Name)
+        else
+            self:ApplyPreset(data.Name)
         end
     end
 end
 
-function ThemeManager:ApplyToSection(section)
-    assert(self.Library, "ThemeManager:SetLibrary(Uranium) must be called first.")
+-- ============================================================================
+-- UI BUILDER
+-- ============================================================================
+function ThemeManager:ApplyToTab(tab)
+    assert(self.Library, "[ThemeManager] Call SetLibrary() first.")
+    assert(tab, "[ThemeManager] Valid tab required.")
 
-    local themeDropdown = section:AddDropdown({
-        Title = "Theme Preset",
-        Values = self:GetAllThemeNames(),
-        Default = "Uranium",
-        Flag = "Theme_List",
+    local presetNames = {}
+    for name in pairs(self.Presets) do
+        table.insert(presetNames, name)
+    end
+    table.sort(presetNames)
+
+    local sec = tab:AddSection({
+        Title = "Theme Studio",
+        Subtitle = "Live palette editor & custom presets",
+        Icon = "palette",
+        Side = "Left",
+    })
+
+    -- Preset selector
+    sec:AddDropdown({
+        Title = "Built-in Preset",
+        Values = presetNames,
+        Default = self.CurrentPreset,
+        Flag = "__ThemePreset",
         Callback = function(selected)
-            self:ApplyTheme(selected)
+            self:ApplyPreset(selected)
         end,
     })
 
+    sec:AddDivider()
+
+    -- Live Color Pickers
+    self._Pickers = {}
     for _, field in ipairs(self.ThemeFields) do
-        section:AddColorPicker({
+        local picker = sec:AddColorPicker({
             Title = field.Title,
-            Default = self.Library.Theme[field.Key],
-            Flag = field.Flag,
+            Default = self.Library.Theme[field.Key] or Color3.fromRGB(255, 255, 255),
+            Flag = "__Theme_" .. field.Key,
             Callback = function(col)
+                if self._UpdatingPickers then return end
                 self.Library:ApplyTheme({ [field.Key] = col })
             end,
         })
+        self._Pickers[field.Key] = picker
     end
 
-    section:AddDivider()
+    sec:AddDivider()
 
-    local customNameInput = section:AddInput({
-        Title = "Custom Theme",
-        Placeholder = "MyTheme",
-        Flag = "Theme_CustomName",
+    -- Custom Theme File Management
+    local themeNameInput = sec:AddInput({
+        Title = "Custom Name",
+        Placeholder = "my-theme",
+        Flag = "__ThemeCustomName",
     })
 
-    section:AddButton({
+    local customDropdown = sec:AddDropdown({
+        Title = "Saved Themes",
+        Values = self:GetCustomThemes(),
+        Flag = "__ThemeCustomList",
+    })
+
+    sec:AddButton({
         Title = "Save Custom Theme",
         Icon = "save",
         Style = "Primary",
         Callback = function()
-            local name = customNameInput:GetValue()
-            local ok, err = self:SaveCustomTheme(name)
-            if ok then
-                themeDropdown:SetValues(self:GetAllThemeNames())
-                themeDropdown:SetValue(name, true)
-                self.Library:Notify({ Title = "Theme Saved", Content = "Saved theme '" .. name .. "'.", Type = "Success", Duration = 2.5 })
-            else
-                self.Library:Notify({ Title = "Save Failed", Content = tostring(err), Type = "Error", Duration = 3 })
-            end
+            local ok, msg = self:SaveCustomTheme(themeNameInput:GetValue())
+            customDropdown:SetValues(self:GetCustomThemes())
+            self.Library:Notify({
+                Title = "Theme Manager",
+                Content = msg,
+                Type = ok and "Success" or "Error",
+                Duration = 2.5,
+            })
         end,
     })
 
-    section:AddButton({
-        Title = "Set Selected as Default",
-        Icon = "check-circle",
+    sec:AddButton({
+        Title = "Load Selected Theme",
+        Icon = "folder",
         Style = "Secondary",
         Callback = function()
-            local chosen = themeDropdown:GetValue()
-            if chosen and self:SaveDefault(chosen) then
-                self.Library:Notify({ Title = "Default Theme", Content = "'" .. tostring(chosen) .. "' will load automatically.", Type = "Success", Duration = 2.5 })
+            local chosen = customDropdown:GetValue()
+            local ok, msg = self:LoadCustomTheme(chosen)
+            self.Library:Notify({
+                Title = "Theme Manager",
+                Content = msg,
+                Type = ok and "Success" or "Error",
+                Duration = 2.5,
+            })
+        end,
+    })
+
+    sec:AddButton({
+        Title = "Set as Default Theme",
+        Icon = "star",
+        Style = "Secondary",
+        Callback = function()
+            local chosen = customDropdown:GetValue()
+            if chosen and chosen ~= "" then
+                self:SaveDefault(chosen, true)
+                self.Library:Notify({ Title = "Theme Manager", Content = "Default set to " .. chosen, Type = "Success", Duration = 2.5 })
             else
-                self.Library:Notify({ Title = "Unavailable", Content = "Filesystem not supported.", Type = "Warning", Duration = 2.5 })
+                self:SaveDefault(self.CurrentPreset, false)
+                self.Library:Notify({ Title = "Theme Manager", Content = "Default set to " .. self.CurrentPreset, Type = "Success", Duration = 2.5 })
             end
         end,
     })
 
-    section:AddButton({
-        Title = "Delete Custom Theme",
+    sec:AddButton({
+        Title = "Delete Selected Theme",
         Icon = "trash-2",
         Style = "Danger",
         Callback = function()
-            local chosen = themeDropdown:GetValue()
-            local ok, err = self:DeleteCustomTheme(chosen)
-            if ok then
-                themeDropdown:SetValues(self:GetAllThemeNames())
-                themeDropdown:SetValue("Uranium")
-                self.Library:Notify({ Title = "Theme Deleted", Content = "Deleted '" .. tostring(chosen) .. "'.", Type = "Info", Duration = 2.5 })
+            local ok, msg = self:DeleteCustomTheme(customDropdown:GetValue())
+            customDropdown:SetValues(self:GetCustomThemes())
+            self.Library:Notify({
+                Title = "Theme Manager",
+                Content = msg,
+                Type = ok and "Warning" or "Error",
+                Duration = 2.5,
+            })
+        end,
+    })
+
+    sec:AddDivider()
+
+    -- Share via Clipboard (Export / Import)
+    local importBox = sec:AddInput({
+        Title = "Import JSON",
+        Placeholder = '{"Accent":"#A3E635",...}',
+        Flag = "__ThemeImportBox",
+    })
+
+    sec:AddButton({
+        Title = "Copy Theme JSON",
+        Icon = "copy",
+        Style = "Secondary",
+        Callback = function()
+            local json = self:ExportThemeJSON()
+            if setclipboard then
+                pcall(setclipboard, json)
+                self.Library:Notify({ Title = "Theme Exported", Content = "Theme JSON copied to clipboard.", Type = "Success", Duration = 2.5 })
             else
-                self.Library:Notify({ Title = "Delete Failed", Content = tostring(err), Type = "Warning", Duration = 2.5 })
+                importBox:SetValue(json, true)
+                self.Library:Notify({ Title = "Theme Exported", Content = "Clipboard unavailable; placed in input box.", Type = "Info", Duration = 3 })
             end
+        end,
+    })
+
+    sec:AddButton({
+        Title = "Import Theme JSON",
+        Icon = "download",
+        Style = "Secondary",
+        Callback = function()
+            local ok, msg = self:ImportThemeJSON(importBox:GetValue())
+            self.Library:Notify({
+                Title = "Theme Import",
+                Content = msg,
+                Type = ok and "Success" or "Error",
+                Duration = 2.5,
+            })
         end,
     })
 
     self:LoadDefault()
-end
-
-function ThemeManager:ApplyToTab(tab)
-    local sec = tab:AddSection({
-        Title = "Themes",
-        Subtitle = "Live color presets & custom themes",
-        Icon = "palette",
-        Side = "Left",
-    })
-    self:ApplyToSection(sec)
-    return sec
 end
 
 return ThemeManager
