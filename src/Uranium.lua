@@ -3162,6 +3162,8 @@ function Uranium:CreateWindow(config)
                     })
                     TweenSpring(knob, 0.22, {
                         Position = value and UDim2.fromOffset(20, 2) or UDim2.fromOffset(2, 2),
+                    })
+                    Tween(knob, 0.16, {
                         BackgroundColor3 = value and Color3.fromRGB(16, 20, 12) or Color3.fromRGB(220, 224, 220),
                     })
                     if changed then
