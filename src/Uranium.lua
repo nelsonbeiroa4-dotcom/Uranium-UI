@@ -579,18 +579,27 @@ function Uranium:Notify(config)
     local duration = config.Duration or 4
     local nType = config.Type or "Info"
 
-    local accent = Uranium.Theme.Accent
     local defaultIcon = "sparkles"
     if nType == "Success" then
-        accent = Uranium.Theme.Positive
         defaultIcon = "check-circle"
     elseif nType == "Warning" then
-        accent = Uranium.Theme.Warning
         defaultIcon = "alert-triangle"
     elseif nType == "Error" then
-        accent = Uranium.Theme.Negative
         defaultIcon = "x-circle"
     end
+
+    local function ResolveAccent(T)
+        if config.Color and typeof(config.Color) == "Color3" then
+            return config.Color
+        elseif nType == "Warning" then
+            return T.Warning
+        elseif nType == "Error" then
+            return T.Negative
+        end
+        return T.Accent
+    end
+
+    local accent = ResolveAccent(Uranium.Theme)
 
     local toast = Create("Frame", {
         Name = "Toast",
@@ -607,6 +616,7 @@ function Uranium:Notify(config)
 
     local accentBar = Create("Frame", {
         BackgroundColor3 = accent,
+        BackgroundTransparency = 1,
         BorderSizePixel = 0,
         Size = UDim2.new(0, 3, 1, -20),
         Position = UDim2.new(0, 0, 0, 10),
@@ -632,16 +642,18 @@ function Uranium:Notify(config)
 
     local iconBadge = Create("Frame", {
         BackgroundColor3 = Uranium.Theme.ElementBg,
+        BackgroundTransparency = 1,
         Size = UDim2.fromOffset(30, 30),
         Position = UDim2.fromOffset(0, 1),
         ZIndex = 103,
         Parent = inner,
     })
     AddCorner(iconBadge, 8)
-    AddStroke(iconBadge, Uranium.Theme.ElementStroke, 1)
+    local iconBadgeStroke = AddStroke(iconBadge, Uranium.Theme.ElementStroke, 1, 1)
 
     local iconImg = Create("ImageLabel", {
         BackgroundTransparency = 1,
+        ImageTransparency = 1,
         Size = UDim2.fromOffset(16, 16),
         Position = UDim2.fromScale(0.5, 0.5),
         AnchorPoint = Vector2.new(0.5, 0.5),
@@ -650,7 +662,7 @@ function Uranium:Notify(config)
     })
     ApplyIcon(iconImg, config.Icon or defaultIcon, accent)
 
-    Create("Frame", {
+    local textStack = Create("Frame", {
         BackgroundTransparency = 1,
         Position = UDim2.fromOffset(40, 0),
         Size = UDim2.new(1, -40, 0, 0),
@@ -662,30 +674,36 @@ function Uranium:Notify(config)
             Padding = UDim.new(0, 3),
             SortOrder = Enum.SortOrder.LayoutOrder,
         }),
-        Create("TextLabel", {
-            BackgroundTransparency = 1,
-            Size = UDim2.new(1, 0, 0, 16),
-            FontFace = Uranium.Fonts.Bold,
-            Text = title,
-            TextColor3 = Uranium.Theme.TextPrimary,
-            TextSize = 13,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            TextTruncate = Enum.TextTruncate.AtEnd,
-            ZIndex = 103,
-        }),
-        Create("TextLabel", {
-            BackgroundTransparency = 1,
-            Size = UDim2.new(1, 0, 0, 0),
-            AutomaticSize = Enum.AutomaticSize.Y,
-            FontFace = Uranium.Fonts.Regular,
-            Text = content,
-            TextColor3 = Uranium.Theme.TextSecondary,
-            TextSize = 12,
-            TextWrapped = true,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            Visible = content ~= "",
-            ZIndex = 103,
-        }),
+    })
+
+    local titleLbl = Create("TextLabel", {
+        BackgroundTransparency = 1,
+        Size = UDim2.new(1, 0, 0, 16),
+        FontFace = Uranium.Fonts.Bold,
+        Text = title,
+        TextColor3 = Uranium.Theme.TextPrimary,
+        TextTransparency = 1,
+        TextSize = 13,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        ZIndex = 103,
+        Parent = textStack,
+    })
+
+    local contentLbl = Create("TextLabel", {
+        BackgroundTransparency = 1,
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        FontFace = Uranium.Fonts.Regular,
+        Text = content,
+        TextColor3 = Uranium.Theme.TextSecondary,
+        TextTransparency = 1,
+        TextSize = 12,
+        TextWrapped = true,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Visible = content ~= "",
+        ZIndex = 103,
+        Parent = textStack,
     })
 
     local progressWrap = Create("Frame", {
@@ -698,7 +716,7 @@ function Uranium:Notify(config)
 
     local progress = Create("Frame", {
         BackgroundColor3 = accent,
-        BackgroundTransparency = 0.25,
+        BackgroundTransparency = 1,
         BorderSizePixel = 0,
         Size = UDim2.fromScale(1, 1),
         ZIndex = 104,
@@ -706,16 +724,47 @@ function Uranium:Notify(config)
     })
     AddCorner(progress, 2)
 
-    Tween(toast, 0.22, { BackgroundTransparency = 0 })
-    Tween(stroke, 0.22, { Transparency = 0 })
+    -- Sincronización en vivo con ThemeManager
+    Uranium:_BindThemeCallback(toast, function(T)
+        local liveAccent = ResolveAccent(T)
+        toast.BackgroundColor3 = T.CardBg
+        stroke.Color = T.CardStroke
+        accentBar.BackgroundColor3 = liveAccent
+        iconBadge.BackgroundColor3 = T.ElementBg
+        iconBadgeStroke.Color = T.ElementStroke
+        iconImg.ImageColor3 = liveAccent
+        titleLbl.TextColor3 = T.TextPrimary
+        contentLbl.TextColor3 = T.TextSecondary
+        progress.BackgroundColor3 = liveAccent
+    end)
+
+    -- Animación de entrada sincronizada (todos los elementos a la vez)
+    local fadeInDur = 0.2
+    Tween(toast, fadeInDur, { BackgroundTransparency = 0 })
+    Tween(stroke, fadeInDur, { Transparency = 0 })
+    Tween(accentBar, fadeInDur, { BackgroundTransparency = 0 })
+    Tween(iconBadge, fadeInDur, { BackgroundTransparency = 0 })
+    Tween(iconBadgeStroke, fadeInDur, { Transparency = 0 })
+    Tween(iconImg, fadeInDur, { ImageTransparency = 0 })
+    Tween(titleLbl, fadeInDur, { TextTransparency = 0 })
+    Tween(contentLbl, fadeInDur, { TextTransparency = 0 })
+    Tween(progress, fadeInDur, { BackgroundTransparency = 0.25 })
     Tween(progress, duration, { Size = UDim2.new(0, 0, 1, 0) }, Enum.EasingStyle.Linear)
 
+    -- Animación de salida sincronizada
     task.delay(duration, function()
         if not toast or not toast.Parent then return end
-        Tween(toast, 0.2, { BackgroundTransparency = 1 })
-        Tween(stroke, 0.2, { Transparency = 1 })
-        Tween(accentBar, 0.2, { BackgroundTransparency = 1 })
-        task.wait(0.22)
+        local fadeOutDur = 0.2
+        Tween(toast, fadeOutDur, { BackgroundTransparency = 1 })
+        Tween(stroke, fadeOutDur, { Transparency = 1 })
+        Tween(accentBar, fadeOutDur, { BackgroundTransparency = 1 })
+        Tween(iconBadge, fadeOutDur, { BackgroundTransparency = 1 })
+        Tween(iconBadgeStroke, fadeOutDur, { Transparency = 1 })
+        Tween(iconImg, fadeOutDur, { ImageTransparency = 1 })
+        Tween(titleLbl, fadeOutDur, { TextTransparency = 1 })
+        Tween(contentLbl, fadeOutDur, { TextTransparency = 1 })
+        Tween(progress, fadeOutDur, { BackgroundTransparency = 1 })
+        task.wait(fadeOutDur + 0.02)
         if toast and toast.Parent then
             toast:Destroy()
         end
