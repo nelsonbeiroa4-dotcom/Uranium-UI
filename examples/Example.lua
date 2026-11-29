@@ -1,8 +1,8 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local HttpService = game:GetService("HttpService")
 local TeleportService = game:GetService("TeleportService")
 local StatsService = game:GetService("Stats")
-local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
 
 local repo = "https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/main/src/"
 local bust = "?t=" .. tostring(os.time())
@@ -31,7 +31,7 @@ local Window = Uranium:CreateWindow({
     Title = "Uranium",
     Logo = "rbxassetid://10734950309",
     LogoRound = true,
-    UnlockMouse = true, -- Mantiene el cursor libre y visible hasta minimizar/cerrar
+    UnlockMouse = true,
     ToggleKey = Enum.KeyCode.RightControl,
     Size = UDim2.fromOffset(900, 565),
 })
@@ -46,7 +46,9 @@ local PlayerTab    = GameplayCat:CreateTab({ Name = "Movement", Icon = "zap" })
 local VisualsTab   = GameplayCat:CreateTab({ Name = "Visuals", Icon = "eye" })
 local SettingsTab  = SystemCat:CreateTab({ Name = "Settings", Icon = "settings" })
 
--- DASHBOARD
+-- ============================================================================
+-- DASHBOARD: KPIs CON MENÚS CONFIGURABLES EN LOS 3 PUNTOS (⋮)
+-- ============================================================================
 local Stats = DashboardTab:AddStatRow()
 
 local ActiveStat = Stats:AddActiveModulesStat({
@@ -71,7 +73,7 @@ local PerfStat = Stats:AddStat({
     Icon = "activity",
 })
 
--- 1) Menú de Active Modules
+-- Menú 1: Active Modules
 ActiveStat:SetMenu({
     { Header = "MODULES" },
     {
@@ -92,9 +94,7 @@ ActiveStat:SetMenu({
         Title = "Show Modules HUD",
         Icon = "list",
         KeepOpen = true,
-        Checked = function()
-            return KeybindList and KeybindList.Visible
-        end,
+        Checked = function() return KeybindList and KeybindList.Visible end,
         Callback = function()
             if KeybindList then
                 local nextState = not KeybindList.Visible
@@ -125,7 +125,7 @@ ActiveStat:SetMenu({
     },
 })
 
--- 2) Menú de Server Players
+-- Menú 2: Server Players
 local function ServerHop()
     Uranium:Notify({ Title = "Server Hop", Content = "Searching for another server...", Type = "Info", Duration = 2.5 })
     local ok, data = pcall(function()
@@ -189,8 +189,8 @@ PlayersStat:SetMenu({
     },
 })
 
--- 3) Menú de Client Telemetry (FPS / Ping / RAM + FPS Cap)
-local perfMode = "FPS" -- "FPS" | "Ping" | "Memory"
+-- Menú 3: Client Telemetry (FPS / Ping / RAM + FPS Cap)
+local perfMode = "FPS"
 local currentFpsCap = 0
 
 local function ApplyFpsCap(cap)
@@ -277,11 +277,15 @@ PerfStat:SetMenu({
     },
 })
 
--- Actualización en vivo según el modo seleccionado en PerfStat
+-- Bucle en vivo (se detiene automáticamente al hacer Unload)
 task.spawn(function()
     local frames = 0
-    local conn = RunService.RenderStepped:Connect(function() frames += 1 end)
-    while task.wait(1) do
+    local conn = RunService.RenderStepped:Connect(function()
+        frames += 1
+    end)
+
+    while not Window._Unloaded and task.wait(1) do
+        if Window._Unloaded then break end
         PlayersStat:SetValue(#Players:GetPlayers())
 
         if perfMode == "FPS" then
@@ -308,10 +312,45 @@ task.spawn(function()
 
         frames = 0
     end
+
     conn:Disconnect()
 end)
 
+-- ============================================================================
+-- DASHBOARD SECTIONS
+-- ============================================================================
+local QuickSection = DashboardTab:AddSection({
+    Title = "Quick Actions",
+    Subtitle = "Core toggles & client utilities",
+    Icon = "sparkles",
+    Side = "Left",
+})
+QuickSection:AddToggle({ Title = "Anti-AFK Protection", Description = "Prevents idle kick", Default = true, Flag = "AntiAFK" })
+QuickSection:AddToggle({ Title = "Auto-Farm Loop", Description = "Toggle with keybind", Default = false, Keybind = Enum.KeyCode.G, Flag = "AutoFarm" })
+QuickSection:AddButton({
+    Title = "Test Notification",
+    Icon = "bell",
+    Style = "Primary",
+    Callback = function()
+        Uranium:Notify({ Title = "Uranium v2.4", Content = "Todo funcionando correctamente.", Type = "Success", Duration = 3 })
+    end,
+})
+
+local PerfSection = DashboardTab:AddSection({
+    Title = "Session Telemetry",
+    Subtitle = "Live client breakdown",
+    Icon = "bar-chart-2",
+    Side = "Right",
+})
+PerfSection:AddProgress({ Title = "Script Efficiency", Value = 94, Max = 100, Suffix = "%" })
+PerfSection:AddParagraph({
+    Title = "Uranium v2.4",
+    Content = "Pulsa los 3 puntos en cualquier tarjeta superior para abrir sus acciones, o mantén clic derecho fuera de la UI para mover la cámara.",
+})
+
+-- ============================================================================
 -- COMBAT / MOVEMENT / VISUALS
+-- ============================================================================
 local AimSec = CombatTab:AddSection({ Title = "Targeting", Icon = "target", Side = "Left", Glow = true })
 AimSec:AddToggle({ Title = "Silent Aim", Flag = "SilentAim", Keybind = Enum.KeyCode.Q })
 AimSec:AddSlider({ Title = "FOV Radius", Min = 20, Max = 400, Default = 120, Suffix = "px", Flag = "FovSize" })
@@ -335,7 +374,10 @@ MoveSec:AddSlider({
     Callback = function(v)
         local char = Players.LocalPlayer.Character
         local hum = char and char:FindFirstChildOfClass("Humanoid")
-        if hum then hum.UseJumpPower = true hum.JumpPower = v end
+        if hum then
+            hum.UseJumpPower = true
+            hum.JumpPower = v
+        end
     end,
 })
 
@@ -357,8 +399,6 @@ if ThemeManager then
         warn("[Uranium] ThemeManager runtime error: " .. tostring(err))
         Uranium:Notify({ Title = "ThemeManager Error", Content = tostring(err), Type = "Error", Duration = 6 })
     end
-else
-    Uranium:Notify({ Title = "Falta ThemeManager.lua", Content = "Sube src/ThemeManager.lua a GitHub (respeta mayúsculas).", Type = "Error", Duration = 6 })
 end
 
 if SaveManager then
@@ -372,8 +412,6 @@ if SaveManager then
         warn("[Uranium] SaveManager runtime error: " .. tostring(err))
         Uranium:Notify({ Title = "SaveManager Error", Content = tostring(err), Type = "Error", Duration = 6 })
     end
-else
-    Uranium:Notify({ Title = "Falta SaveManager.lua", Content = "Sube src/SaveManager.lua a GitHub (respeta mayúsculas).", Type = "Error", Duration = 6 })
 end
 
 local UiSec = SettingsTab:AddSection({ Title = "Interface", Icon = "sliders", Side = "Full" })
@@ -382,7 +420,7 @@ if Watermark then
     pcall(function()
         Watermark:SetLibrary(Uranium)
         Watermark:Create({
-            Title = "Uranium v2.3",
+            Title = "Uranium v2.4",
             Logo = "rbxassetid://10734950309",
             ShowFPS = true,
             ShowPing = true,
