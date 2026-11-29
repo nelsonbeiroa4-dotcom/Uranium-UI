@@ -1,36 +1,50 @@
 --[[
-    Uranium SaveManager
-    Obsidian-style Config Manager (Save, Load, Overwrite, Delete, Autoload)
+    Uranium UI - Enhanced SaveManager v2.5
+    JSON persistence, Autoload, Flag Filtering & Clipboard Import/Export
 ]]
 
 local HttpService = game:GetService("HttpService")
 
 local SaveManager = {
-    Folder = "Uranium",
     Library = nil,
+    Folder = "Uranium/Configs",
     Ignore = {},
-    AutoloadLabel = nil,
+    _Version = 2,
 }
 
+-- ============================================================================
+-- HELPERS
+-- ============================================================================
 local function HasFS()
-    return isfolder and makefolder and isfile and writefile and readfile and listfiles and delfile
+    return type(makefolder) == "function"
+        and type(isfolder) == "function"
+        and type(writefile) == "function"
+        and type(readfile) == "function"
+        and type(isfile) == "function"
+        and type(listfiles) == "function"
 end
 
-local function Color3ToHex(c)
-    return string.format("#%02X%02X%02X", math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5))
+local function NormalizePath(p)
+    return (tostring(p or ""):gsub("\\", "/"))
 end
 
-local function HexToColor3(hex)
-    hex = tostring(hex or ""):gsub("#", "")
-    if #hex == 6 then
-        local r = tonumber(hex:sub(1, 2), 16)
-        local g = tonumber(hex:sub(3, 4), 16)
-        local b = tonumber(hex:sub(5, 6), 16)
-        if r and g and b then
-            return Color3.fromRGB(r, g, b)
+function SaveManager:_EnsureFolders()
+    if not HasFS() then return false end
+    local parts = string.split(NormalizePath(self.Folder) .. "/settings", "/")
+    local acc = ""
+    for _, part in ipairs(parts) do
+        if part ~= "" then
+            acc = (acc == "") and part or (acc .. "/" .. part)
+            if not isfolder(acc) then
+                pcall(makefolder, acc)
+            end
         end
     end
-    return nil
+    return true
+end
+
+function SaveManager:_SettingsDir()
+    return NormalizePath(self.Folder) .. "/settings"
 end
 
 function SaveManager:SetLibrary(lib)
@@ -38,8 +52,8 @@ function SaveManager:SetLibrary(lib)
 end
 
 function SaveManager:SetFolder(folder)
-    self.Folder = tostring(folder or "Uranium")
-    self:BuildFolderTree()
+    self.Folder = folder or "Uranium/Configs"
+    self:_EnsureFolders()
 end
 
 function SaveManager:SetIgnoreIndexes(list)
@@ -50,49 +64,150 @@ end
 
 function SaveManager:IgnoreThemeSettings()
     self:SetIgnoreIndexes({
-        "Theme_List",
-        "Theme_Accent",
-        "Theme_WindowBg",
-        "Theme_SidebarBg",
-        "Theme_CardBg",
-        "Theme_ElementBg",
-        "Theme_CardStroke",
-        "Theme_TextPrimary",
-        "Theme_CustomName",
-        "SaveManager_ConfigName",
-        "SaveManager_ConfigList",
+        "__ThemePreset",
+        "__ThemeCustomName",
+        "__ThemeCustomList",
+        "__ThemeImportBox",
+        "__Theme_Accent",
+        "__Theme_WindowBg",
+        "__Theme_SidebarBg",
+        "__Theme_CardBg",
+        "__Theme_ElementBg",
+        "__Theme_CardStroke",
+        "__Theme_TextPrimary",
+        "__Theme_TextSecondary",
+        "__ConfigName",
+        "__ConfigList",
+        "__ConfigImportBox",
     })
 end
 
-function SaveManager:BuildFolderTree()
-    if not HasFS() then return end
-    local sub = (self == ThemeManager) and "/themes" or "/settings"
-    local paths = { self.Folder, self.Folder .. sub }
-    for _, p in ipairs(paths) do
-        local parts = string.split(p, "/")
-        local cur = ""
-        for _, part in ipairs(parts) do
-            cur = (cur == "") and part or (cur .. "/" .. part)
-            local ok, exists = pcall(isfolder, cur)
-            if not ok or not exists then
-                pcall(makefolder, cur)
+-- ============================================================================
+-- SERIALIZATION (Export / Import Engine)
+-- ============================================================================
+local function SerializeFlag(obj)
+    local t = obj.Type
+    if t == "Toggle" or t == "Slider" or t == "Input" then
+        return { type = t, value = obj:GetValue() }
+    elseif t == "Dropdown" then
+        if obj.Multi then
+            local selected = {}
+            local val = obj:GetValue()
+            if type(val) == "table" then
+                for k, v in pairs(val) do
+                    if v == true then
+                        table.insert(selected, k)
+                    end
+                end
             end
+            return { type = "Dropdown", multi = true, value = selected }
+        else
+            return { type = "Dropdown", multi = false, value = obj:GetValue() }
+        end
+    elseif t == "ColorPicker" then
+        local c = obj:GetValue()
+        if typeof(c) == "Color3" then
+            return {
+                type = "ColorPicker",
+                r = math.floor(c.R * 255 + 0.5),
+                g = math.floor(c.G * 255 + 0.5),
+                b = math.floor(c.B * 255 + 0.5),
+            }
+        end
+    elseif t == "Keybind" then
+        local key = obj.Value
+        if typeof(key) == "EnumItem" then
+            return {
+                type = "Keybind",
+                enumType = tostring(key.EnumType),
+                name = key.Name,
+            }
+        else
+            return { type = "Keybind", name = "None" }
+        end
+    end
+    return nil
+end
+
+local function DeserializeFlag(obj, data)
+    if type(data) ~= "table" then return end
+    local t = obj.Type
+    if t == "Toggle" or t == "Slider" or t == "Input" then
+        obj:SetValue(data.value)
+    elseif t == "Dropdown" then
+        obj:SetValue(data.value)
+    elseif t == "ColorPicker" then
+        if data.r and data.g and data.b then
+            obj:SetValue(Color3.fromRGB(data.r, data.g, data.b))
+        end
+    elseif t == "Keybind" then
+        if data.name == "None" or not data.name then
+            obj:SetKey(nil)
+        elseif data.enumType == "Enum.KeyCode" and Enum.KeyCode[data.name] then
+            obj:SetKey(Enum.KeyCode[data.name])
+        elseif data.enumType == "Enum.UserInputType" and Enum.UserInputType[data.name] then
+            obj:SetKey(Enum.UserInputType[data.name])
         end
     end
 end
 
+function SaveManager:ExportJSON()
+    assert(self.Library, "[SaveManager] Call SetLibrary() first.")
+    local payload = {
+        version = self._Version,
+        placeId = game.PlaceId,
+        flags = {},
+    }
+    for flagName, obj in pairs(self.Library.Flags) do
+        if not self.Ignore[flagName] and type(obj) == "table" and obj.Type then
+            local serialized = SerializeFlag(obj)
+            if serialized then
+                payload.flags[flagName] = serialized
+            end
+        end
+    end
+    return HttpService:JSONEncode(payload)
+end
+
+function SaveManager:ImportJSON(jsonStr)
+    assert(self.Library, "[SaveManager] Call SetLibrary() first.")
+    local raw = tostring(jsonStr or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if raw == "" then
+        return false, "Paste a config JSON string first"
+    end
+
+    local ok, decoded = pcall(HttpService.JSONDecode, HttpService, raw)
+    if not ok or type(decoded) ~= "table" or type(decoded.flags) ~= "table" then
+        return false, "Invalid Uranium config string"
+    end
+
+    local applied = 0
+    for flagName, data in pairs(decoded.flags) do
+        if not self.Ignore[flagName] then
+            local obj = self.Library.Flags[flagName]
+            if obj then
+                local stepOk = pcall(DeserializeFlag, obj, data)
+                if stepOk then applied += 1 end
+            end
+        end
+    end
+
+    return true, string.format("Imported %d settings", applied)
+end
+
+-- ============================================================================
+-- FILE OPERATIONS
+-- ============================================================================
 function SaveManager:RefreshConfigList()
     local list = {}
-    if not HasFS() then return list end
-    self:BuildFolderTree()
-    local ok, files = pcall(listfiles, self.Folder .. "/settings")
-    if ok and type(files) == "table" then
-        for _, file in ipairs(files) do
-            local normalized = tostring(file):gsub("\\", "/")
-            local name = normalized:match("([^/]+)%.json$")
-            if name then
-                table.insert(list, name)
-            end
+    if not self:_EnsureFolders() then return list end
+    local ok, files = pcall(listfiles, self:_SettingsDir())
+    if not ok or type(files) ~= "table" then return list end
+    for _, file in ipairs(files) do
+        local norm = NormalizePath(file)
+        local name = norm:match("([^/]+)%.json$")
+        if name then
+            table.insert(list, name)
         end
     end
     table.sort(list)
@@ -100,106 +215,56 @@ function SaveManager:RefreshConfigList()
 end
 
 function SaveManager:Save(name)
-    if not self.Library then return false, "Library not set" end
-    name = tostring(name or ""):gsub("^%s+", ""):gsub("%s+$", "")
-    if name == "" then return false, "Config name cannot be empty" end
-    if not HasFS() then return false, "Executor filesystem unavailable" end
-
-    self:BuildFolderTree()
-    local data = { objects = {} }
-
-    for flag, obj in pairs(self.Library.Flags) do
-        if not self.Ignore[flag] and type(obj) == "table" and obj.Type then
-            if obj.Type == "Toggle" then
-                data.objects[flag] = { type = "Toggle", value = obj.Value == true }
-            elseif obj.Type == "Slider" then
-                data.objects[flag] = { type = "Slider", value = obj.Value }
-            elseif obj.Type == "Dropdown" then
-                data.objects[flag] = { type = "Dropdown", multi = obj.Multi == true, value = obj.Value }
-            elseif obj.Type == "Input" then
-                data.objects[flag] = { type = "Input", value = tostring(obj.Value or "") }
-            elseif obj.Type == "ColorPicker" and typeof(obj.Value) == "Color3" then
-                data.objects[flag] = { type = "ColorPicker", value = Color3ToHex(obj.Value) }
-            elseif obj.Type == "Keybind" then
-                local enumType, enumName = nil, nil
-                if typeof(obj.Value) == "EnumItem" then
-                    enumType = tostring(obj.Value.EnumType)
-                    enumName = obj.Value.Name
-                end
-                data.objects[flag] = { type = "Keybind", enumType = enumType, name = enumName }
-            end
-        end
-    end
-
-    local ok, err = pcall(function()
-        writefile(self.Folder .. "/settings/" .. name .. ".json", HttpService:JSONEncode(data))
-    end)
-    return ok, err
+    if not HasFS() then return false, "Filesystem API unavailable" end
+    name = tostring(name or ""):gsub("[^%w%-%_ ]", ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if name == "" then return false, "Enter a valid config name" end
+    self:_EnsureFolders()
+    local path = self:_SettingsDir() .. "/" .. name .. ".json"
+    local ok, err = pcall(writefile, path, self:ExportJSON())
+    return ok, ok and ("Saved config '" .. name .. "'") or tostring(err)
 end
 
 function SaveManager:Load(name)
-    if not self.Library then return false, "Library not set" end
-    if not name or name == "" then return false, "No config selected" end
-    if not HasFS() then return false, "Executor filesystem unavailable" end
-
-    local filePath = self.Folder .. "/settings/" .. tostring(name) .. ".json"
-    if not isfile(filePath) then return false, "Config file does not exist" end
-
-    local ok, decoded = pcall(function()
-        return HttpService:JSONDecode(readfile(filePath))
-    end)
-    if not ok or type(decoded) ~= "table" or type(decoded.objects) ~= "table" then
-        return false, "Corrupted config JSON"
-    end
-
-    for flag, entry in pairs(decoded.objects) do
-        local obj = self.Library.Flags[flag]
-        if obj and not self.Ignore[flag] then
-            if entry.type == "Toggle" or entry.type == "Slider" or entry.type == "Dropdown" or entry.type == "Input" then
-                if obj.SetValue then
-                    pcall(obj.SetValue, obj, entry.value)
-                end
-            elseif entry.type == "ColorPicker" then
-                local col = HexToColor3(entry.value)
-                if col and obj.SetValue then
-                    pcall(obj.SetValue, obj, col)
-                end
-            elseif entry.type == "Keybind" then
-                local resolvedKey = nil
-                if entry.enumType == "KeyCode" and entry.name then
-                    resolvedKey = Enum.KeyCode[entry.name]
-                elseif entry.enumType == "UserInputType" and entry.name then
-                    resolvedKey = Enum.UserInputType[entry.name]
-                end
-                if obj.SetKey then
-                    pcall(obj.SetKey, obj, resolvedKey)
-                end
-            end
-        end
-    end
-
-    return true
+    if not HasFS() then return false, "Filesystem API unavailable" end
+    if not name or name == "" then return false, "Select a config first" end
+    local path = self:_SettingsDir() .. "/" .. tostring(name) .. ".json"
+    if not isfile(path) then return false, "Config file not found" end
+    local ok, raw = pcall(readfile, path)
+    if not ok then return false, "Could not read config" end
+    local impOk, msg = self:ImportJSON(raw)
+    return impOk, impOk and ("Loaded '" .. name .. "' (" .. msg .. ")") or msg
 end
 
 function SaveManager:Delete(name)
-    if not name or name == "" then return false, "No config selected" end
-    if not HasFS() then return false, "Executor filesystem unavailable" end
+    if type(delfile) ~= "function" then return false, "delfile unavailable" end
+    if not name or name == "" then return false, "Select a config first" end
+    local path = self:_SettingsDir() .. "/" .. tostring(name) .. ".json"
+    if not isfile(path) then return false, "Config not found" end
+    local ok = pcall(delfile, path)
+    return ok, ok and ("Deleted '" .. name .. "'") or "Delete failed"
+end
 
-    local filePath = self.Folder .. "/settings/" .. tostring(name) .. ".json"
-    if isfile(filePath) then
-        pcall(delfile, filePath)
-        return true
+function SaveManager:SetAutoload(name)
+    if not HasFS() then return false, "Filesystem API unavailable" end
+    self:_EnsureFolders()
+    local path = self:_SettingsDir() .. "/_autoload.txt"
+    if not name or name == "" then
+        if type(delfile) == "function" and isfile(path) then
+            pcall(delfile, path)
+        end
+        return true, "Autoload cleared"
     end
-    return false, "Config file not found"
+    local ok = pcall(writefile, path, tostring(name))
+    return ok, ok and ("Autoload set to '" .. name .. "'") or "Failed to set autoload"
 end
 
 function SaveManager:GetAutoloadName()
     if not HasFS() then return "None" end
-    local path = self.Folder .. "/settings/autoload.txt"
+    local path = self:_SettingsDir() .. "/_autoload.txt"
     if isfile(path) then
-        local ok, txt = pcall(readfile, path)
-        if ok and txt and txt ~= "" then
-            return txt:gsub("^%s+", ""):gsub("%s+$", "")
+        local ok, name = pcall(readfile, path)
+        if ok and name and name ~= "" then
+            return name
         end
     end
     return "None"
@@ -208,24 +273,28 @@ end
 function SaveManager:LoadAutoloadConfig()
     local name = self:GetAutoloadName()
     if name ~= "None" then
-        local ok = self:Load(name)
-        if ok and self.Library then
+        local ok, msg = self:Load(name)
+        if self.Library then
             self.Library:Notify({
-                Title = "Autoloaded Config",
-                Content = "Loaded '" .. name .. "' automatically.",
-                Type = "Success",
-                Duration = 2.5,
+                Title = "Autoload Config",
+                Content = msg,
+                Type = ok and "Success" or "Warning",
+                Duration = 3,
             })
         end
     end
 end
 
+-- ============================================================================
+-- UI BUILDER
+-- ============================================================================
 function SaveManager:BuildConfigSection(tab)
-    assert(self.Library, "SaveManager:SetLibrary(Uranium) must be called first.")
+    assert(self.Library, "[SaveManager] Call SetLibrary() first.")
+    assert(tab, "[SaveManager] Valid tab required.")
 
     local sec = tab:AddSection({
         Title = "Configuration",
-        Subtitle = "Save, load & autoload script configs",
+        Subtitle = "Save profiles, autoload & JSON transfer",
         Icon = "save",
         Side = "Right",
     })
@@ -233,64 +302,64 @@ function SaveManager:BuildConfigSection(tab)
     local nameInput = sec:AddInput({
         Title = "Config Name",
         Placeholder = "default",
-        Flag = "SaveManager_ConfigName",
+        Flag = "__ConfigName",
     })
 
+    local configList = sec:AddDropdown({
+        Title = "Saved Configs",
+        Values = self:RefreshConfigList(),
+        Flag = "__ConfigList",
+    })
+
+    local autoloadLbl = sec:AddLabel("Current Autoload: " .. self:GetAutoloadName())
+
     sec:AddButton({
-        Title = "Create Config",
-        Icon = "plus",
+        Title = "Create / Overwrite Config",
+        Icon = "save",
         Style = "Primary",
         Callback = function()
-            local cfgName = nameInput:GetValue()
-            local ok, err = self:Save(cfgName)
-            if ok then
-                local dd = self.Library.Flags["SaveManager_ConfigList"]
-                if dd then
-                    dd:SetValues(self:RefreshConfigList())
-                    dd:SetValue(cfgName, true)
-                end
-                self.Library:Notify({ Title = "Config Created", Content = "Saved '" .. cfgName .. "'.", Type = "Success", Duration = 2.5 })
-            else
-                self.Library:Notify({ Title = "Error", Content = tostring(err), Type = "Error", Duration = 3 })
-            end
-        end,
-    })
-
-    sec:AddDivider()
-
-    local listDropdown = sec:AddDropdown({
-        Title = "Config List",
-        Values = self:RefreshConfigList(),
-        Flag = "SaveManager_ConfigList",
-    })
-
-    sec:AddButton({
-        Title = "Load Config",
-        Icon = "download",
-        Style = "Secondary",
-        Callback = function()
-            local chosen = listDropdown:GetValue()
-            local ok, err = self:Load(chosen)
-            if ok then
-                self.Library:Notify({ Title = "Config Loaded", Content = "Applied '" .. tostring(chosen) .. "'.", Type = "Success", Duration = 2.5 })
-            else
-                self.Library:Notify({ Title = "Load Failed", Content = tostring(err), Type = "Error", Duration = 3 })
-            end
+            local target = nameInput:GetValue()
+            if target == "" then target = configList:GetValue() end
+            local ok, msg = self:Save(target)
+            configList:SetValues(self:RefreshConfigList())
+            self.Library:Notify({
+                Title = "Save Manager",
+                Content = msg,
+                Type = ok and "Success" or "Error",
+                Duration = 2.5,
+            })
         end,
     })
 
     sec:AddButton({
-        Title = "Overwrite Config",
-        Icon = "save",
+        Title = "Load Selected Config",
+        Icon = "folder-open",
         Style = "Secondary",
         Callback = function()
-            local chosen = listDropdown:GetValue()
-            local ok, err = self:Save(chosen)
-            if ok then
-                self.Library:Notify({ Title = "Config Overwritten", Content = "Updated '" .. tostring(chosen) .. "'.", Type = "Success", Duration = 2.5 })
-            else
-                self.Library:Notify({ Title = "Save Failed", Content = tostring(err), Type = "Error", Duration = 3 })
-            end
+            local ok, msg = self:Load(configList:GetValue())
+            self.Library:Notify({
+                Title = "Save Manager",
+                Content = msg,
+                Type = ok and "Success" or "Error",
+                Duration = 2.5,
+            })
+        end,
+    })
+
+    sec:AddButton({
+        Title = "Set Selected as Autoload",
+        Icon = "zap",
+        Style = "Secondary",
+        Callback = function()
+            local chosen = configList:GetValue()
+            local ok, msg = self:SetAutoload(chosen)
+            autoloadLbl:SetText("Current Autoload: " .. self:GetAutoloadName())
+            self.Library:Notify({
+                Title = "Save Manager",
+                Content = msg,
+                Type = ok and "Success" or "Error",
+                Duration = 2.5,
+            })
         end,
     })
 
@@ -299,50 +368,76 @@ function SaveManager:BuildConfigSection(tab)
         Icon = "refresh-cw",
         Style = "Secondary",
         Callback = function()
-            listDropdown:SetValues(self:RefreshConfigList())
+            configList:SetValues(self:RefreshConfigList())
+            self.Library:Notify({ Title = "Save Manager", Content = "Config list updated.", Type = "Info", Duration = 2 })
         end,
     })
 
     sec:AddButton({
-        Title = "Set as Autoload",
-        Icon = "check-circle",
-        Style = "Secondary",
-        Callback = function()
-            local chosen = listDropdown:GetValue()
-            if not chosen or chosen == "" then
-                self.Library:Notify({ Title = "No Selection", Content = "Select a config first.", Type = "Warning", Duration = 2.5 })
-                return
-            end
-            if HasFS() then
-                self:BuildFolderTree()
-                pcall(writefile, self.Folder .. "/settings/autoload.txt", tostring(chosen))
-                if self.AutoloadLabel then
-                    self.AutoloadLabel:SetText("Current autoload config: " .. tostring(chosen))
-                end
-                self.Library:Notify({ Title = "Autoload Set", Content = "'" .. tostring(chosen) .. "' set as autoload.", Type = "Success", Duration = 2.5 })
-            end
-        end,
-    })
-
-    sec:AddButton({
-        Title = "Delete Config",
+        Title = "Delete Selected Config",
         Icon = "trash-2",
         Style = "Danger",
         Callback = function()
-            local chosen = listDropdown:GetValue()
-            local ok, err = self:Delete(chosen)
-            if ok then
-                listDropdown:SetValues(self:RefreshConfigList())
-                listDropdown:SetValue(nil, true)
-                self.Library:Notify({ Title = "Config Deleted", Content = "Deleted '" .. tostring(chosen) .. "'.", Type = "Info", Duration = 2.5 })
+            local ok, msg = self:Delete(configList:GetValue())
+            configList:SetValues(self:RefreshConfigList())
+            self.Library:Notify({
+                Title = "Save Manager",
+                Content = msg,
+                Type = ok and "Warning" or "Error",
+                Duration = 2.5,
+            })
+        end,
+    })
+
+    sec:AddDivider()
+
+    -- Import / Export Block
+    local transferInput = sec:AddInput({
+        Title = "Config JSON",
+        Placeholder = "Paste exported config string...",
+        Flag = "__ConfigImportBox",
+    })
+
+    sec:AddButton({
+        Title = "Export Config to Clipboard",
+        Icon = "copy",
+        Style = "Secondary",
+        Callback = function()
+            local json = self:ExportJSON()
+            if setclipboard then
+                pcall(setclipboard, json)
+                self.Library:Notify({
+                    Title = "Config Exported",
+                    Content = "Config JSON copied to clipboard.",
+                    Type = "Success",
+                    Duration = 2.5,
+                })
             else
-                self.Library:Notify({ Title = "Delete Failed", Content = tostring(err), Type = "Warning", Duration = 2.5 })
+                transferInput:SetValue(json, true)
+                self.Library:Notify({
+                    Title = "Config Exported",
+                    Content = "Clipboard unavailable; pasted into field.",
+                    Type = "Info",
+                    Duration = 3,
+                })
             end
         end,
     })
 
-    self.AutoloadLabel = sec:AddLabel("Current autoload config: " .. self:GetAutoloadName())
-    return sec
+    sec:AddButton({
+        Title = "Import Config from Field",
+        Icon = "upload",
+        Style = "Secondary",
+        Callback = function()
+            local ok, msg = self:ImportJSON(transferInput:GetValue())
+            self.Library:Notify({
+                Title = "Config Import",
+                Content = msg,
+                Type = ok and "Success" or "Error",
+                Duration = 3,
+            })
+        end,
+    })
 end
 
 return SaveManager
