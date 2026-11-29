@@ -16,7 +16,7 @@ if GlobalEnv.__URANIUM_ACTIVE and type(GlobalEnv.__URANIUM_ACTIVE.Unload) == "fu
 end
 
 local Uranium = {
-    Version = "2.3.0",
+    Version = "2.3.1",
     Flags = {},
     _ThemeBindings = {},
     Theme = {
@@ -892,8 +892,8 @@ function Uranium:CreateWindow(config)
         Active = true,
         Selectable = false,
         Visible = false,
-        ZIndex = 200,
-        Parent = ScreenGui,
+        ZIndex = 80,
+        Parent = WindowSurface,
     }, {
         Create("UIPadding", {
             PaddingTop = UDim.new(0, 7),
@@ -915,6 +915,18 @@ function Uranium:CreateWindow(config)
     local currentStatAnchor = nil
     local statMenuNodes = {}
     local statMenuOpenedAt = 0
+    local statDotButtons = {}
+
+    local function PointerInside(obj, positions)
+        if not obj or not obj.Parent or not obj.Visible then return false end
+        local p, sz = obj.AbsolutePosition, obj.AbsoluteSize
+        for _, pos in ipairs(positions) do
+            if pos.X >= p.X - 6 and pos.X <= p.X + sz.X + 6 and pos.Y >= p.Y - 6 and pos.Y <= p.Y + sz.Y + 6 then
+                return true
+            end
+        end
+        return false
+    end
 
     local function CloseStatMenu()
         StatMenu.Visible = false
@@ -1083,9 +1095,10 @@ function Uranium:CreateWindow(config)
             end
         end
 
-        -- ScreenGui is not scaled; AbsolutePosition is already in screen pixels.
-        local relX = anchorBtn.AbsolutePosition.X + anchorBtn.AbsoluteSize.X
-        local relY = anchorBtn.AbsolutePosition.Y + anchorBtn.AbsoluteSize.Y + 6
+        local scale = math.max(UIScale.Scale, 0.01)
+        local origin = WindowSurface.AbsolutePosition
+        local relX = (anchorBtn.AbsolutePosition.X + anchorBtn.AbsoluteSize.X - origin.X) / scale
+        local relY = (anchorBtn.AbsolutePosition.Y + anchorBtn.AbsoluteSize.Y - origin.Y) / scale + 6
         StatMenu.Position = UDim2.fromOffset(relX, relY)
         currentStatAnchor = anchorBtn
         statMenuOpenedAt = os.clock()
@@ -1093,15 +1106,31 @@ function Uranium:CreateWindow(config)
     end
 
     Track(UserInputService.InputBegan:Connect(function(inp)
-        if StatMenu.Visible and (os.clock() - statMenuOpenedAt) > 0.2 and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then
-            local pos = inp.Position
-            local mPos, mSize = StatMenu.AbsolutePosition, StatMenu.AbsoluteSize
-            local insideMenu = pos.X >= mPos.X and pos.X <= mPos.X + mSize.X and pos.Y >= mPos.Y and pos.Y <= mPos.Y + mSize.Y
-            local insideAnchor = false
-            if currentStatAnchor then
-                local bPos, bSize = currentStatAnchor.AbsolutePosition, currentStatAnchor.AbsoluteSize
-                insideAnchor = pos.X >= bPos.X and pos.X <= bPos.X + bSize.X and pos.Y >= bPos.Y and pos.Y <= bPos.Y + bSize.Y
+        if inp.UserInputType ~= Enum.UserInputType.MouseButton1 and inp.UserInputType ~= Enum.UserInputType.Touch then
+            return
+        end
+        local positions = { inp.Position }
+        pcall(function()
+            table.insert(positions, UserInputService:GetMouseLocation())
+        end)
+
+        for _, entry in ipairs(statDotButtons) do
+            if PointerInside(entry.Btn, positions) then
+                if StatMenu.Visible and currentStatAnchor == entry.Btn and (os.clock() - statMenuOpenedAt) < 0.25 then
+                    return
+                end
+                local ok, err = pcall(OpenStatMenu, entry.Btn, entry.GetItems)
+                if not ok then
+                    warn("[Uranium] Stat menu error: " .. tostring(err))
+                end
+                return
             end
+        end
+
+        if StatMenu.Visible and (os.clock() - statMenuOpenedAt) > 0.2 then
+            local pos = positions[1]
+            local insideMenu = PointerInside(StatMenu, positions)
+            local insideAnchor = currentStatAnchor and PointerInside(currentStatAnchor, positions)
             if not insideMenu and not insideAnchor then
                 CloseStatMenu()
             end
@@ -2412,7 +2441,7 @@ function Uranium:CreateWindow(config)
                 local dotsBtn = Create("TextButton", {
                     Name = "MenuButton",
                     BackgroundColor3 = Uranium.Theme.ElementBg,
-                    BackgroundTransparency = 0.99,
+                    BackgroundTransparency = 0.45,
                     Position = UDim2.new(1, -38, 0, 8),
                     Size = UDim2.fromOffset(30, 30),
                     Text = "",
@@ -2445,24 +2474,17 @@ function Uranium:CreateWindow(config)
                 end)
                 dotsBtn.MouseLeave:Connect(function()
                     if dotsTween then dotsTween:Cancel() end
-                    dotsTween = Tween(dotsBtn, 0.12, { BackgroundTransparency = 0.99 })
+                    dotsTween = Tween(dotsBtn, 0.12, { BackgroundTransparency = 0.45 })
                     Tween(dotsIcon, 0.12, { ImageColor3 = Uranium.Theme.TextMuted })
                 end)
-                local lastDotsFire = 0
-                local function FireDotsMenu()
-                    local now = os.clock()
-                    if now - lastDotsFire < 0.2 then return end
-                    lastDotsFire = now
-                    OpenStatMenu(dotsBtn, function()
+                -- Clicks are handled by the window-level InputBegan hit-test.
+                -- A button click plus that global handler was toggling the menu shut.
+                table.insert(statDotButtons, {
+                    Btn = dotsBtn,
+                    GetItems = function()
                         return menuItems
-                    end)
-                end
-                dotsBtn.MouseButton1Click:Connect(FireDotsMenu)
-                dotsBtn.InputBegan:Connect(function(input)
-                    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                        FireDotsMenu()
-                    end
-                end)
+                    end,
+                })
 
                 local titleLbl = Create("TextLabel", {
                     BackgroundTransparency = 1,
