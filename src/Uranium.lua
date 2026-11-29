@@ -44,9 +44,9 @@ local Uranium = {
         Warning        = Color3.fromRGB(245, 184, 65),
     },
     Fonts = {
-        Bold    = Font.new("rbxasset://fonts/families/Reboto.json", Enum.FontWeight.Bold),
-        Medium  = Font.new("rbxasset://fonts/families/Reboto.json", Enum.FontWeight.Medium),
-        Regular = Font.new("rbxasset://fonts/families/Reboto.json", Enum.FontWeight.Regular),
+        Bold    = Font.new("rbxasset://fonts/families/Roboto.json", Enum.FontWeight.Bold),
+        Medium  = Font.new("rbxasset://fonts/families/Roboto.json", Enum.FontWeight.Medium),
+        Regular = Font.new("rbxasset://fonts/families/Roboto.json", Enum.FontWeight.Regular),
     }
 }
 
