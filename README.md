@@ -14,7 +14,7 @@
 
 ### Run the full example
 ```lua
-loadstring(game:HttpGet("[https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/main/examples/Example.lua](https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/main/examples/Example.lua)"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/refs/heads/main/examples/Example.lua"))()
 ```
 
 ### Minimal script template
