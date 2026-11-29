@@ -1,11 +1,11 @@
 <p align="center">
-  <img src=<img width="96" height="96" alt="Uranium-Library-Logo" src="https://github.com/user-attachments/assets/e14a021e-85e1-4059-979c-97fdd50eaefa" />
+  <img src="PEGA_AQUI_LA_URL_DEL_LOGO" width="96" alt="Uranium Logo" />
 </p>
 
 <h1 align="center">Uranium UI</h1>
 
 <p align="center">
-  Dark bento-style UI library for Roblox scripts. Built around a fixed draggable sidebar, live search bar, configurable stat cards, and modular addons (`ThemeManager`, `SaveManager`, `Watermark`, `KeybindList`).
+  Dark bento-style UI library for Roblox scripts. Built around a fixed draggable sidebar, live search bar, configurable stat cards, and modular addons (<code>ThemeManager</code>, <code>SaveManager</code>, <code>Watermark</code>, <code>KeybindList</code>).
 </p>
 
 <img width="955" height="691" alt="Captura de pantalla 2026-11-29 030715" src="https://github.com/user-attachments/assets/0e701326-bf50-4806-8998-33c98fff0fc9" />
