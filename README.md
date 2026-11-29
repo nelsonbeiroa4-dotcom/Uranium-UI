@@ -1,3 +1,11 @@
+<p align="center">
+  <img src="<img width="96" height="96" alt="image-removebg-preview" src="https://github.com/user-attachments/assets/ac573711-b972-4f3d-8a1a-a9817f7de8be" />
+</p>
+
+<h1 align="center">Uranium UI</h1>
+
+<p align="center">
+
 # Uranium UI
 
 Dark bento-style UI library for Roblox scripts. Built around a fixed draggable sidebar, live search bar, configurable stat cards, and modular addons (`ThemeManager`, `SaveManager`, `Watermark`, `KeybindList`).
