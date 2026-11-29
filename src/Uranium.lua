@@ -1,8 +1,3 @@
---[[
-    Uranium UI Library v2.4.1
-    Aesthetic: Dark Bento Dashboard + Uranium Lime Glow
-]]
-
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
