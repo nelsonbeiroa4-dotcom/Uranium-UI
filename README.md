@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="PEGA_AQUI_LA_URL_DEL_LOGO" width="96" alt="Uranium Logo" />
+  <img src="https://github.com/nelsonbeiroa4-dotcom/Uranium-UI/blob/main/Uranium-Logo.png" width="96" alt="Uranium Logo" />
 </p>
 
 <h1 align="center">Uranium UI</h1>
