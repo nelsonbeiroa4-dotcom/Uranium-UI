@@ -1918,6 +1918,7 @@ function Uranium:CreateWindow(config)
         end
 
         AccountMenu.Visible = false
+        CloseStatMenu()
 
         if isVisible then
             MainFrame.Visible = true
@@ -2010,6 +2011,7 @@ function Uranium:CreateWindow(config)
     local function SetSidebarCollapsed(state)
         sidebarCollapsed = state
         AccountMenu.Visible = false
+        CloseStatMenu()
         local targetW = sidebarCollapsed and sidebarCollapsedW or sidebarExpandedW
 
         Tween(Sidebar, 0.24, { Size = UDim2.new(0, targetW, 1, -20) })
@@ -2112,6 +2114,7 @@ function Uranium:CreateWindow(config)
 
     local function SelectTab(tabObj)
         if Window._ActiveTab == tabObj then return end
+        CloseStatMenu()
         for _, t in ipairs(Window._Tabs) do
             local isTarget = (t == tabObj)
             t._Page.Visible = isTarget
