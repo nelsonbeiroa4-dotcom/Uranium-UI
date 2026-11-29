@@ -73,7 +73,7 @@ local PerfStat = Stats:AddStat({
     Icon = "activity",
 })
 
--- Menú 1: Active Modules
+-- Menu 1: Active Modules
 ActiveStat:SetMenu({
     { Header = "MODULES" },
     {
@@ -125,7 +125,7 @@ ActiveStat:SetMenu({
     },
 })
 
--- Menú 2: Server Players
+-- Menu 2: Server Players
 local function ServerHop()
     Uranium:Notify({ Title = "Server Hop", Content = "Searching for another server...", Type = "Info", Duration = 2.5 })
     local ok, data = pcall(function()
@@ -189,7 +189,7 @@ PlayersStat:SetMenu({
     },
 })
 
--- Menú 3: Client Telemetry (FPS / Ping / RAM + FPS Cap)
+-- Menu 3: Client Telemetry (FPS / Ping / RAM + FPS Cap)
 local perfMode = "FPS"
 local currentFpsCap = 0
 
@@ -277,7 +277,7 @@ PerfStat:SetMenu({
     },
 })
 
--- Bucle en vivo (se detiene automáticamente al hacer Unload)
+-- Live Loop (It stops when Unload)
 task.spawn(function()
     local frames = 0
     local conn = RunService.RenderStepped:Connect(function()
@@ -332,7 +332,7 @@ QuickSection:AddButton({
     Icon = "bell",
     Style = "Primary",
     Callback = function()
-        Uranium:Notify({ Title = "Uranium v2.4", Content = "Todo funcionando correctamente.", Type = "Success", Duration = 3 })
+        Uranium:Notify({ Title = "Uranium v2.4", Content = "Everything is working correctly.", Type = "Success", Duration = 3 })
     end,
 })
 
