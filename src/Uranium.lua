@@ -1,3 +1,8 @@
+--[[
+    Uranium UI Library v2.5.0
+    Aesthetic: Dark Bento Dashboard + Uranium Lime Glow
+]]
+
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -16,7 +21,7 @@ if GlobalEnv.__URANIUM_ACTIVE and type(GlobalEnv.__URANIUM_ACTIVE.Unload) == "fu
 end
 
 local Uranium = {
-    Version = "2.4.1",
+    Version = "2.5.0",
     Flags = {},
     _ThemeBindings = {},
     Theme = {
@@ -146,6 +151,7 @@ local IconAliases = {
     ["save"]           = { "hard-drive", "folder" },
     ["hard-drive"]     = { "database", "cpu" },
     ["code"]           = { "terminal", "file-code" },
+    ["folder-open"]    = { "folder", "file" },
 }
 
 local function HttpFetchLua(url)
@@ -313,7 +319,7 @@ local function ApplyIcon(imageLabel, iconName, color)
 end
 
 -- ============================================================================
--- UTILITIES
+-- UTILITIES & ANIMATION HELPERS
 -- ============================================================================
 local function Create(className, props, children)
     local inst = Instance.new(className)
@@ -339,6 +345,23 @@ local function Tween(inst, duration, props, style, direction)
     local t = TweenService:Create(inst, info, props)
     t:Play()
     return t
+end
+
+local function TweenSpring(inst, duration, props)
+    return Tween(inst, duration or 0.26, props, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+end
+
+local function PulseClick(guiObj)
+    local sc = guiObj:FindFirstChildOfClass("UIScale")
+    if not sc then
+        sc = Create("UIScale", { Scale = 1, Parent = guiObj })
+    end
+    Tween(sc, 0.07, { Scale = 0.96 }, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+    task.delay(0.07, function()
+        if sc and sc.Parent then
+            TweenSpring(sc, 0.18, { Scale = 1 })
+        end
+    end)
 end
 
 local function AddCorner(parent, radius)
@@ -719,6 +742,8 @@ function Uranium:CreateWindow(config)
     local sidebarCollapsedW = 64
     local sidebarCollapsed = false
     local isVisible = true
+    local responsiveScale = 1
+    local CloseStatMenu
 
     local Connections = {}
     local function Track(conn)
@@ -781,15 +806,14 @@ function Uranium:CreateWindow(config)
     Uranium:_BindTheme(WindowStroke, "Color", "WindowStroke")
 
     local UIScale = Create("UIScale", {
-        Scale = 0.96,
+        Scale = 0.94,
         Parent = MainFrame,
     })
-    Tween(UIScale, 0.25, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 
     -- ========================================================================
     -- CURSOR LOCK / UNLOCK MANAGER (Cursor libre + cámara con clic derecho fuera)
     -- ========================================================================
-local isRotatingCamera = false
+    local isRotatingCamera = false
 
     local function IsMouseOverUranium(pos)
         if not ScreenGui or not ScreenGui.Parent then return false end
@@ -1826,6 +1850,7 @@ local isRotatingCamera = false
             Tween(st, 0.14, { Color = Uranium.Theme.CardStroke })
         end)
         btn.MouseButton1Click:Connect(function()
+            PulseClick(btn)
             if onClick then onClick() end
         end)
         return btn
@@ -1878,7 +1903,7 @@ local isRotatingCamera = false
         end
     end))
 
--- ========================================================================
+    -- ========================================================================
     -- WINDOW CONTROLLER + REAL ACTIVE MODULES TRACKER
     -- ========================================================================
     local Window = {
@@ -1942,13 +1967,13 @@ local isRotatingCamera = false
         if isVisible then
             MainFrame.Visible = true
             ApplyCursorState(true)
-            Tween(UIScale, 0.22, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+            TweenSpring(UIScale, 0.22, { Scale = responsiveScale })
             if Window._ActiveTab and Window._ActiveTab._SyncColumns then
                 task.defer(Window._ActiveTab._SyncColumns)
             end
         else
             ApplyCursorState(false)
-            Tween(UIScale, 0.16, { Scale = 0.94 }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+            Tween(UIScale, 0.16, { Scale = responsiveScale * 0.94 }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
             task.delay(0.16, function()
                 if not isVisible and MainFrame then
                     MainFrame.Visible = false
@@ -2068,6 +2093,115 @@ local isRotatingCamera = false
     CollapseBtn.MouseButton1Click:Connect(function()
         SetSidebarCollapsed(not sidebarCollapsed)
     end)
+
+    -- ========================================================================
+    -- RESPONSIVE SCALING & MOBILE FLOATING TOGGLE
+    -- ========================================================================
+    local isTouchDevice = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+
+    local function ComputeResponsiveScale()
+        local cam = workspace.CurrentCamera
+        if not cam then return 1 end
+        local vp = cam.ViewportSize
+        local baseW = defaultSize.X.Offset
+        local baseH = defaultSize.Y.Offset
+        local margin = isTouchDevice and 24 or 48
+        local scaleX = (vp.X - margin) / math.max(baseW, 1)
+        local scaleY = (vp.Y - margin) / math.max(baseH, 1)
+        return math.clamp(math.min(scaleX, scaleY, 1), 0.52, 1)
+    end
+
+    local function UpdateResponsiveLayout(instant)
+        responsiveScale = ComputeResponsiveScale()
+        if isVisible then
+            if instant then
+                UIScale.Scale = responsiveScale * 0.94
+                TweenSpring(UIScale, 0.25, { Scale = responsiveScale })
+            else
+                Tween(UIScale, 0.2, { Scale = responsiveScale })
+            end
+        end
+        local cam = workspace.CurrentCamera
+        if cam and cam.ViewportSize.X < 760 and not sidebarCollapsed then
+            SetSidebarCollapsed(true)
+        end
+    end
+
+    UpdateResponsiveLayout(true)
+    if workspace.CurrentCamera then
+        Track(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+            UpdateResponsiveLayout(false)
+        end))
+    end
+
+    local showFloatingToggle = (config.MobileToggle ~= false) and (isTouchDevice or config.AlwaysShowToggle == true)
+    local MobileToggle = Create("TextButton", {
+        Name = "MobileToggle",
+        BackgroundColor3 = Uranium.Theme.CardBg,
+        Position = UDim2.new(0, 18, 0.5, -22),
+        Size = UDim2.fromOffset(44, 44),
+        Text = "",
+        AutoButtonColor = false,
+        Active = true,
+        Visible = showFloatingToggle,
+        ZIndex = 95,
+        Parent = ScreenGui,
+    })
+    AddCorner(MobileToggle, 14)
+    local MobileToggleStroke = AddStroke(MobileToggle, Uranium.Theme.Accent, 1.4, 0.2)
+    Uranium:_BindTheme(MobileToggle, "BackgroundColor3", "CardBg")
+    Uranium:_BindTheme(MobileToggleStroke, "Color", "Accent")
+
+    local MobileIcon = Create("ImageLabel", {
+        BackgroundTransparency = 1,
+        Size = UDim2.fromOffset(20, 20),
+        Position = UDim2.fromScale(0.5, 0.5),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        ZIndex = 96,
+        Parent = MobileToggle,
+    })
+    ApplyIcon(MobileIcon, config.LogoIcon or "radiation", Uranium.Theme.Accent)
+    Uranium:_BindTheme(MobileIcon, "ImageColor3", "Accent")
+
+    local mobDragging = false
+    local mobMoved = false
+    local mobDragStart, mobStartPos
+
+    MobileToggle.InputBegan:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            mobDragging = true
+            mobMoved = false
+            mobDragStart = inp.Position
+            mobStartPos = MobileToggle.Position
+        end
+    end)
+
+    Track(UserInputService.InputChanged:Connect(function(inp)
+        if mobDragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+            local delta = inp.Position - mobDragStart
+            if delta.Magnitude > 8 then
+                mobMoved = true
+            end
+            if mobMoved then
+                MobileToggle.Position = UDim2.new(
+                    mobStartPos.X.Scale,
+                    mobStartPos.X.Offset + delta.X,
+                    mobStartPos.Y.Scale,
+                    mobStartPos.Y.Offset + delta.Y
+                )
+            end
+        end
+    end))
+
+    Track(UserInputService.InputEnded:Connect(function(inp)
+        if mobDragging and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then
+            mobDragging = false
+            if not mobMoved then
+                PulseClick(MobileToggle)
+                Window:Toggle()
+            end
+        end
+    end))
 
     -- ========================================================================
     -- TAB SWITCHING & GLOBAL SEARCH
@@ -2977,7 +3111,7 @@ local isRotatingCamera = false
                     Tween(switch, 0.16, {
                         BackgroundColor3 = value and Uranium.Theme.Accent or Color3.fromRGB(48, 52, 48),
                     })
-                    Tween(knob, 0.16, {
+                    TweenSpring(knob, 0.22, {
                         Position = value and UDim2.fromOffset(20, 2) or UDim2.fromOffset(2, 2),
                         BackgroundColor3 = value and Color3.fromRGB(16, 20, 12) or Color3.fromRGB(220, 224, 220),
                     })
@@ -3069,6 +3203,7 @@ local isRotatingCamera = false
                     Tween(row, 0.14, { BackgroundTransparency = 0.55 })
                 end)
                 row.MouseButton1Click:Connect(function()
+                    PulseClick(switch)
                     ToggleObj:SetValue(not value)
                 end)
 
@@ -3461,6 +3596,678 @@ local isRotatingCamera = false
             end
 
             -- ================================================================
+            -- CONTROL: SEARCHABLE DROPDOWN (SINGLE / MULTI + SCROLL)
+            -- ================================================================
+            function Section:AddSearchDropdown(cfg)
+                cfg = cfg or {}
+                local title = cfg.Title or "Search Dropdown"
+                local values = cfg.Values or {}
+                local multi = cfg.Multi == true
+                local maxVisibleHeight = cfg.MaxHeight or 165
+                local callback = cfg.Callback
+                local opened = false
+                local searchQuery = ""
+
+                local selected = multi and {} or cfg.Default
+                if multi and type(cfg.Default) == "table" then
+                    for _, v in ipairs(cfg.Default) do
+                        selected[v] = true
+                    end
+                end
+
+                local DropdownObj = { Type = "Dropdown", Multi = multi, Value = selected }
+
+                local container = Create("Frame", {
+                    Name = "SearchDropdown_" .. title,
+                    BackgroundColor3 = Uranium.Theme.ElementBg,
+                    BackgroundTransparency = 0.55,
+                    Size = UDim2.new(1, 0, 0, 38),
+                    ClipsDescendants = true,
+                    ZIndex = 8,
+                    Parent = body,
+                })
+                AddCorner(container, 9)
+                local contStroke = AddStroke(container, Uranium.Theme.ElementStroke, 1, 0.55)
+                Uranium:_BindTheme(container, "BackgroundColor3", "ElementBg")
+                Uranium:_BindTheme(contStroke, "Color", "ElementStroke")
+
+                local headerBtn = Create("TextButton", {
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(1, 0, 0, 38),
+                    Text = "",
+                    AutoButtonColor = false,
+                    ZIndex = 9,
+                    Parent = container,
+                })
+
+                local dTitle = Create("TextLabel", {
+                    BackgroundTransparency = 1,
+                    Position = UDim2.fromOffset(12, 0),
+                    Size = UDim2.new(0.46, -12, 1, 0),
+                    FontFace = Uranium.Fonts.Medium,
+                    Text = title,
+                    TextColor3 = Uranium.Theme.TextPrimary,
+                    TextSize = 13,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    ZIndex = 10,
+                    Parent = headerBtn,
+                })
+                Uranium:_BindTheme(dTitle, "TextColor3", "TextPrimary")
+
+                local selLbl = Create("TextLabel", {
+                    BackgroundTransparency = 1,
+                    Position = UDim2.new(0.46, 0, 0, 0),
+                    Size = UDim2.new(0.54, -32, 1, 0),
+                    FontFace = Uranium.Fonts.Regular,
+                    Text = "",
+                    TextColor3 = Uranium.Theme.TextSecondary,
+                    TextSize = 12,
+                    TextXAlignment = Enum.TextXAlignment.Right,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    ZIndex = 10,
+                    Parent = headerBtn,
+                })
+                Uranium:_BindTheme(selLbl, "TextColor3", "TextSecondary")
+
+                local chevron = Create("ImageLabel", {
+                    BackgroundTransparency = 1,
+                    Position = UDim2.new(1, -24, 0.5, -7),
+                    Size = UDim2.fromOffset(14, 14),
+                    ZIndex = 10,
+                    Parent = headerBtn,
+                })
+                ApplyIcon(chevron, "chevron-down", Uranium.Theme.TextMuted)
+
+                local tray = Create("Frame", {
+                    Name = "Tray",
+                    BackgroundTransparency = 1,
+                    Position = UDim2.fromOffset(0, 38),
+                    Size = UDim2.new(1, 0, 0, 0),
+                    Visible = false,
+                    ZIndex = 9,
+                    Parent = container,
+                }, {
+                    Create("UIPadding", {
+                        PaddingLeft = UDim.new(0, 8),
+                        PaddingRight = UDim.new(0, 8),
+                        PaddingBottom = UDim.new(0, 8),
+                        PaddingTop = UDim.new(0, 2),
+                    }),
+                })
+
+                local searchWrap = Create("Frame", {
+                    BackgroundColor3 = Uranium.Theme.InputBg,
+                    Size = UDim2.new(1, 0, 0, 28),
+                    ZIndex = 10,
+                    Parent = tray,
+                })
+                AddCorner(searchWrap, 7)
+                local searchSt = AddStroke(searchWrap, Uranium.Theme.ElementStroke, 1)
+                Uranium:_BindTheme(searchWrap, "BackgroundColor3", "InputBg")
+                Uranium:_BindTheme(searchSt, "Color", "ElementStroke")
+
+                local sIco = Create("ImageLabel", {
+                    BackgroundTransparency = 1,
+                    Position = UDim2.fromOffset(8, 7),
+                    Size = UDim2.fromOffset(14, 14),
+                    ZIndex = 11,
+                    Parent = searchWrap,
+                })
+                ApplyIcon(sIco, "search", Uranium.Theme.TextMuted)
+
+                local filterBox = Create("TextBox", {
+                    BackgroundTransparency = 1,
+                    Position = UDim2.fromOffset(28, 0),
+                    Size = UDim2.new(1, -34, 1, 0),
+                    FontFace = Uranium.Fonts.Regular,
+                    PlaceholderText = "Filter options...",
+                    PlaceholderColor3 = Uranium.Theme.TextMuted,
+                    Text = "",
+                    TextColor3 = Uranium.Theme.TextPrimary,
+                    TextSize = 12,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    ClearTextOnFocus = false,
+                    ZIndex = 11,
+                    Parent = searchWrap,
+                })
+                Uranium:_BindTheme(filterBox, "TextColor3", "TextPrimary")
+
+                local listOffsetY = 34
+
+                if multi then
+                    local actionRow = Create("Frame", {
+                        BackgroundTransparency = 1,
+                        Position = UDim2.fromOffset(0, 34),
+                        Size = UDim2.new(1, 0, 0, 24),
+                        ZIndex = 10,
+                        Parent = tray,
+                    })
+
+                    local allBtn = Create("TextButton", {
+                        BackgroundColor3 = Uranium.Theme.InputBg,
+                        Size = UDim2.new(0.5, -3, 1, 0),
+                        FontFace = Uranium.Fonts.Medium,
+                        Text = "Select All",
+                        TextColor3 = Uranium.Theme.TextSecondary,
+                        TextSize = 11,
+                        AutoButtonColor = false,
+                        ZIndex = 11,
+                        Parent = actionRow,
+                    })
+                    AddCorner(allBtn, 6)
+                    local allSt = AddStroke(allBtn, Uranium.Theme.ElementStroke, 1)
+                    Uranium:_BindTheme(allBtn, "BackgroundColor3", "InputBg")
+                    Uranium:_BindTheme(allSt, "Color", "ElementStroke")
+
+                    local clearBtn = Create("TextButton", {
+                        BackgroundColor3 = Uranium.Theme.InputBg,
+                        Position = UDim2.new(0.5, 3, 0, 0),
+                        Size = UDim2.new(0.5, -3, 1, 0),
+                        FontFace = Uranium.Fonts.Medium,
+                        Text = "Clear",
+                        TextColor3 = Uranium.Theme.TextSecondary,
+                        TextSize = 11,
+                        AutoButtonColor = false,
+                        ZIndex = 11,
+                        Parent = actionRow,
+                    })
+                    AddCorner(clearBtn, 6)
+                    local clearSt = AddStroke(clearBtn, Uranium.Theme.ElementStroke, 1)
+                    Uranium:_BindTheme(clearBtn, "BackgroundColor3", "InputBg")
+                    Uranium:_BindTheme(clearSt, "Color", "ElementStroke")
+
+                    listOffsetY = 64
+
+                    allBtn.MouseButton1Click:Connect(function()
+                        for _, opt in ipairs(values) do
+                            selected[opt] = true
+                        end
+                        DropdownObj:SetValue(selected)
+                    end)
+                    clearBtn.MouseButton1Click:Connect(function()
+                        table.clear(selected)
+                        DropdownObj:SetValue(selected)
+                    end)
+                end
+
+                local scrollList = Create("ScrollingFrame", {
+                    BackgroundTransparency = 1,
+                    BorderSizePixel = 0,
+                    Position = UDim2.fromOffset(0, listOffsetY),
+                    Size = UDim2.new(1, 0, 0, 0),
+                    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+                    CanvasSize = UDim2.new(0, 0, 0, 0),
+                    ScrollBarThickness = 3,
+                    ScrollBarImageColor3 = Color3.fromRGB(70, 76, 70),
+                    ZIndex = 10,
+                    Parent = tray,
+                }, {
+                    Create("UIListLayout", {
+                        FillDirection = Enum.FillDirection.Vertical,
+                        Padding = UDim.new(0, 4),
+                        SortOrder = Enum.SortOrder.LayoutOrder,
+                    }),
+                })
+
+                local optionNodes = {}
+
+                local function UpdateDisplay()
+                    if multi then
+                        local active = {}
+                        for _, opt in ipairs(values) do
+                            if selected[opt] then
+                                table.insert(active, tostring(opt))
+                            end
+                        end
+                        if #active == 0 then
+                            selLbl.Text = "None"
+                        elseif #active <= 2 then
+                            selLbl.Text = table.concat(active, ", ")
+                        else
+                            selLbl.Text = string.format("%s, %s +%d", active[1], active[2], #active - 2)
+                        end
+                    else
+                        selLbl.Text = selected ~= nil and tostring(selected) or "Select..."
+                    end
+                end
+
+                local function UpdateTrayHeight(animated)
+                    local visibleCount = 0
+                    for _, node in ipairs(optionNodes) do
+                        if node.Visible then visibleCount += 1 end
+                    end
+                    local rawListH = (visibleCount > 0) and (visibleCount * 30 + (visibleCount - 1) * 4) or 28
+                    local listH = math.min(rawListH, maxVisibleHeight)
+                    scrollList.Size = UDim2.new(1, 0, 0, listH)
+
+                    local trayH = listOffsetY + listH + 10
+                    tray.Size = UDim2.new(1, 0, 0, trayH)
+                    local targetTotal = opened and (38 + trayH) or 38
+
+                    if animated then
+                        local tw = Tween(container, 0.2, { Size = UDim2.new(1, 0, 0, targetTotal) })
+                        tw.Completed:Connect(function()
+                            if not opened then tray.Visible = false end
+                            SyncColumnsHeight()
+                        end)
+                    else
+                        container.Size = UDim2.new(1, 0, 0, targetTotal)
+                        tray.Visible = opened
+                    end
+                    task.defer(SyncColumnsHeight)
+                end
+
+                local function RebuildOptions()
+                    for _, n in ipairs(optionNodes) do n:Destroy() end
+                    table.clear(optionNodes)
+
+                    local q = string.lower(searchQuery)
+                    for _, opt in ipairs(values) do
+                        local optStr = tostring(opt)
+                        local isSel = multi and (selected[opt] == true) or (selected == opt)
+                        local matches = (q == "") or (string.find(string.lower(optStr), q, 1, true) ~= nil)
+
+                        local optBtn = Create("TextButton", {
+                            BackgroundColor3 = isSel and Uranium.Theme.AccentDark or Uranium.Theme.InputBg,
+                            Size = UDim2.new(1, -4, 0, 30),
+                            Text = "",
+                            AutoButtonColor = false,
+                            Visible = matches,
+                            ZIndex = 11,
+                            Parent = scrollList,
+                        })
+                        AddCorner(optBtn, 7)
+
+                        Create("TextLabel", {
+                            BackgroundTransparency = 1,
+                            Position = UDim2.fromOffset(10, 0),
+                            Size = UDim2.new(1, -34, 1, 0),
+                            FontFace = isSel and Uranium.Fonts.Bold or Uranium.Fonts.Regular,
+                            Text = optStr,
+                            TextColor3 = isSel and Uranium.Theme.Accent or Uranium.Theme.TextSecondary,
+                            TextSize = 12,
+                            TextXAlignment = Enum.TextXAlignment.Left,
+                            TextTruncate = Enum.TextTruncate.AtEnd,
+                            ZIndex = 12,
+                            Parent = optBtn,
+                        })
+
+                        local checkImg = Create("ImageLabel", {
+                            BackgroundTransparency = 1,
+                            Position = UDim2.new(1, -24, 0.5, -7),
+                            Size = UDim2.fromOffset(14, 14),
+                            ZIndex = 12,
+                            Parent = optBtn,
+                        })
+                        ApplyIcon(checkImg, "check", Uranium.Theme.Accent)
+                        checkImg.Visible = isSel
+
+                        optBtn.MouseButton1Click:Connect(function()
+                            if multi then
+                                selected[opt] = not selected[opt]
+                                DropdownObj.Value = selected
+                                UpdateDisplay()
+                                RebuildOptions()
+                                if callback then task.spawn(callback, selected) end
+                            else
+                                selected = opt
+                                DropdownObj.Value = selected
+                                UpdateDisplay()
+                                RebuildOptions()
+                                opened = false
+                                Tween(chevron, 0.18, { Rotation = 0 })
+                                UpdateTrayHeight(true)
+                                if callback then task.spawn(callback, selected) end
+                            end
+                        end)
+
+                        table.insert(optionNodes, optBtn)
+                    end
+
+                    if opened then
+                        UpdateTrayHeight(false)
+                    end
+                end
+
+                Uranium:_BindThemeCallback(container, RebuildOptions)
+
+                filterBox:GetPropertyChangedSignal("Text"):Connect(function()
+                    searchQuery = filterBox.Text or ""
+                    RebuildOptions()
+                end)
+
+                function DropdownObj:SetValues(newValues)
+                    values = newValues or {}
+                    UpdateDisplay()
+                    RebuildOptions()
+                end
+
+                function DropdownObj:SetValue(val, silent)
+                    if multi and type(val) == "table" then
+                        selected = {}
+                        for k, v in pairs(val) do
+                            if type(k) == "number" then
+                                selected[v] = true
+                            elseif v == true then
+                                selected[k] = true
+                            end
+                        end
+                    else
+                        selected = val
+                    end
+                    DropdownObj.Value = selected
+                    UpdateDisplay()
+                    RebuildOptions()
+                    if not silent and callback then
+                        task.spawn(callback, selected)
+                    end
+                end
+
+                function DropdownObj:GetValue()
+                    return selected
+                end
+
+                headerBtn.MouseButton1Click:Connect(function()
+                    opened = not opened
+                    if opened then tray.Visible = true end
+                    Tween(chevron, 0.18, { Rotation = opened and 180 or 0 })
+                    UpdateTrayHeight(true)
+                end)
+
+                UpdateDisplay()
+                RebuildOptions()
+
+                if cfg.Flag then
+                    Uranium.Flags[cfg.Flag] = DropdownObj
+                end
+                RegisterItem(container, title .. " " .. table.concat(values, " "))
+                return DropdownObj
+            end
+
+            -- ================================================================
+            -- CONTROL: LIVE PLAYER LIST (AVATARS + SEARCH + AUTO-REFRESH)
+            -- ================================================================
+            function Section:AddPlayerList(cfg)
+                cfg = cfg or {}
+                local title = cfg.Title or "Players"
+                local excludeLocal = cfg.ExcludeLocalPlayer ~= false
+                local multi = cfg.Multi == true
+                local listHeight = cfg.Height or 180
+                local callback = cfg.Callback
+                local searchQuery = ""
+
+                local selected = multi and {} or nil
+
+                local wrap = Create("Frame", {
+                    Name = "PlayerList_" .. title,
+                    BackgroundColor3 = Uranium.Theme.ElementBg,
+                    BackgroundTransparency = 0.55,
+                    Size = UDim2.new(1, 0, 0, listHeight + 66),
+                    ZIndex = 8,
+                    Parent = body,
+                })
+                AddCorner(wrap, 9)
+                local wrapStroke = AddStroke(wrap, Uranium.Theme.ElementStroke, 1, 0.55)
+                Uranium:_BindTheme(wrap, "BackgroundColor3", "ElementBg")
+                Uranium:_BindTheme(wrapStroke, "Color", "ElementStroke")
+
+                local topHeader = Create("Frame", {
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(1, 0, 0, 32),
+                    ZIndex = 9,
+                    Parent = wrap,
+                })
+
+                local pTitle = Create("TextLabel", {
+                    BackgroundTransparency = 1,
+                    Position = UDim2.fromOffset(12, 0),
+                    Size = UDim2.new(0.65, -12, 1, 0),
+                    FontFace = Uranium.Fonts.Bold,
+                    Text = title,
+                    TextColor3 = Uranium.Theme.TextPrimary,
+                    TextSize = 13,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    ZIndex = 10,
+                    Parent = topHeader,
+                })
+                Uranium:_BindTheme(pTitle, "TextColor3", "TextPrimary")
+
+                local countLbl = Create("TextLabel", {
+                    BackgroundTransparency = 1,
+                    Position = UDim2.new(0.65, 0, 0, 0),
+                    Size = UDim2.new(0.35, -12, 1, 0),
+                    FontFace = Uranium.Fonts.Medium,
+                    Text = "0 online",
+                    TextColor3 = Uranium.Theme.Accent,
+                    TextSize = 11,
+                    TextXAlignment = Enum.TextXAlignment.Right,
+                    ZIndex = 10,
+                    Parent = topHeader,
+                })
+                Uranium:_BindTheme(countLbl, "TextColor3", "Accent")
+
+                local searchWrap = Create("Frame", {
+                    BackgroundColor3 = Uranium.Theme.InputBg,
+                    Position = UDim2.fromOffset(8, 32),
+                    Size = UDim2.new(1, -16, 0, 26),
+                    ZIndex = 9,
+                    Parent = wrap,
+                })
+                AddCorner(searchWrap, 7)
+                local searchSt = AddStroke(searchWrap, Uranium.Theme.ElementStroke, 1)
+                Uranium:_BindTheme(searchWrap, "BackgroundColor3", "InputBg")
+                Uranium:_BindTheme(searchSt, "Color", "ElementStroke")
+
+                local pSearchBox = Create("TextBox", {
+                    BackgroundTransparency = 1,
+                    Position = UDim2.fromOffset(10, 0),
+                    Size = UDim2.new(1, -20, 1, 0),
+                    FontFace = Uranium.Fonts.Regular,
+                    PlaceholderText = "Search player...",
+                    PlaceholderColor3 = Uranium.Theme.TextMuted,
+                    Text = "",
+                    TextColor3 = Uranium.Theme.TextPrimary,
+                    TextSize = 12,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    ClearTextOnFocus = false,
+                    ZIndex = 10,
+                    Parent = searchWrap,
+                })
+                Uranium:_BindTheme(pSearchBox, "TextColor3", "TextPrimary")
+
+                local scroll = Create("ScrollingFrame", {
+                    BackgroundTransparency = 1,
+                    BorderSizePixel = 0,
+                    Position = UDim2.fromOffset(8, 64),
+                    Size = UDim2.new(1, -16, 0, listHeight - 6),
+                    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+                    CanvasSize = UDim2.new(0, 0, 0, 0),
+                    ScrollBarThickness = 3,
+                    ScrollBarImageColor3 = Color3.fromRGB(70, 76, 70),
+                    ZIndex = 9,
+                    Parent = wrap,
+                }, {
+                    Create("UIListLayout", {
+                        FillDirection = Enum.FillDirection.Vertical,
+                        Padding = UDim.new(0, 4),
+                        SortOrder = Enum.SortOrder.LayoutOrder,
+                    }),
+                })
+
+                local PlayerListObj = { Type = "Dropdown", Multi = multi, Value = selected }
+                local rowNodes = {}
+
+                local function RebuildPlayers()
+                    for _, r in ipairs(rowNodes) do r:Destroy() end
+                    table.clear(rowNodes)
+
+                    local q = string.lower(searchQuery)
+                    local allPlayers = Players:GetPlayers()
+                    local visibleTotal = 0
+
+                    for _, plr in ipairs(allPlayers) do
+                        if not (excludeLocal and plr == LocalPlayer) then
+                            visibleTotal += 1
+                            local display = plr.DisplayName
+                            local user = plr.Name
+                            local match = (q == "")
+                                or string.find(string.lower(display), q, 1, true) ~= nil
+                                or string.find(string.lower(user), q, 1, true) ~= nil
+
+                            if match then
+                                local isSel = multi and (selected[user] == true) or (selected == user)
+
+                                local row = Create("TextButton", {
+                                    BackgroundColor3 = isSel and Uranium.Theme.AccentDark or Uranium.Theme.InputBg,
+                                    Size = UDim2.new(1, -4, 0, 38),
+                                    Text = "",
+                                    AutoButtonColor = false,
+                                    ZIndex = 10,
+                                    Parent = scroll,
+                                })
+                                AddCorner(row, 8)
+
+                                local av = Create("ImageLabel", {
+                                    BackgroundColor3 = Uranium.Theme.CardBg,
+                                    Position = UDim2.fromOffset(6, 5),
+                                    Size = UDim2.fromOffset(28, 28),
+                                    Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(plr.UserId) .. "&w=60&h=60",
+                                    ScaleType = Enum.ScaleType.Crop,
+                                    ZIndex = 11,
+                                    Parent = row,
+                                })
+                                AddCorner(av, 14)
+
+                                Create("TextLabel", {
+                                    BackgroundTransparency = 1,
+                                    Position = UDim2.fromOffset(42, 4),
+                                    Size = UDim2.new(1, -70, 0, 15),
+                                    FontFace = Uranium.Fonts.Bold,
+                                    Text = display,
+                                    TextColor3 = isSel and Uranium.Theme.Accent or Uranium.Theme.TextPrimary,
+                                    TextSize = 12,
+                                    TextXAlignment = Enum.TextXAlignment.Left,
+                                    TextTruncate = Enum.TextTruncate.AtEnd,
+                                    ZIndex = 11,
+                                    Parent = row,
+                                })
+
+                                Create("TextLabel", {
+                                    BackgroundTransparency = 1,
+                                    Position = UDim2.fromOffset(42, 19),
+                                    Size = UDim2.new(1, -70, 0, 13),
+                                    FontFace = Uranium.Fonts.Regular,
+                                    Text = "@" .. user,
+                                    TextColor3 = Uranium.Theme.TextMuted,
+                                    TextSize = 10,
+                                    TextXAlignment = Enum.TextXAlignment.Left,
+                                    TextTruncate = Enum.TextTruncate.AtEnd,
+                                    ZIndex = 11,
+                                    Parent = row,
+                                })
+
+                                local check = Create("ImageLabel", {
+                                    BackgroundTransparency = 1,
+                                    Position = UDim2.new(1, -24, 0.5, -7),
+                                    Size = UDim2.fromOffset(14, 14),
+                                    Visible = isSel,
+                                    ZIndex = 11,
+                                    Parent = row,
+                                })
+                                ApplyIcon(check, "check", Uranium.Theme.Accent)
+
+                                row.MouseButton1Click:Connect(function()
+                                    if multi then
+                                        selected[user] = not selected[user]
+                                    else
+                                        selected = (selected == user) and nil or user
+                                    end
+                                    PlayerListObj.Value = selected
+                                    RebuildPlayers()
+                                    if callback then
+                                        task.spawn(callback, selected, plr)
+                                    end
+                                end)
+
+                                table.insert(rowNodes, row)
+                            end
+                        end
+                    end
+
+                    countLbl.Text = tostring(visibleTotal) .. " online"
+                end
+
+                function PlayerListObj:GetValue()
+                    return selected
+                end
+
+                function PlayerListObj:GetSelectedPlayers()
+                    local out = {}
+                    if multi then
+                        for name, active in pairs(selected) do
+                            if active then
+                                local p = Players:FindFirstChild(name)
+                                if p then table.insert(out, p) end
+                            end
+                        end
+                    elseif selected then
+                        local p = Players:FindFirstChild(selected)
+                        if p then table.insert(out, p) end
+                    end
+                    return out
+                end
+
+                function PlayerListObj:SetValue(val, silent)
+                    if multi and type(val) == "table" then
+                        selected = {}
+                        for k, v in pairs(val) do
+                            if type(k) == "number" then
+                                selected[v] = true
+                            elseif v == true then
+                                selected[k] = true
+                            end
+                        end
+                    else
+                        selected = val
+                    end
+                    PlayerListObj.Value = selected
+                    RebuildPlayers()
+                    if not silent and callback then
+                        task.spawn(callback, selected)
+                    end
+                end
+
+                function PlayerListObj:Refresh()
+                    RebuildPlayers()
+                end
+
+                pSearchBox:GetPropertyChangedSignal("Text"):Connect(function()
+                    searchQuery = pSearchBox.Text or ""
+                    RebuildPlayers()
+                end)
+
+                Track(Players.PlayerAdded:Connect(RebuildPlayers))
+                Track(Players.PlayerRemoving:Connect(function(leaving)
+                    if multi then
+                        selected[leaving.Name] = nil
+                    elseif selected == leaving.Name then
+                        selected = nil
+                    end
+                    RebuildPlayers()
+                end))
+
+                Uranium:_BindThemeCallback(wrap, RebuildPlayers)
+                RebuildPlayers()
+
+                if cfg.Flag then
+                    Uranium.Flags[cfg.Flag] = PlayerListObj
+                end
+                RegisterItem(wrap, title .. " players list target")
+                return PlayerListObj
+            end
+
+            -- ================================================================
             -- CONTROL: BUTTON
             -- ================================================================
             function Section:AddButton(cfg)
@@ -3544,6 +4351,7 @@ local isRotatingCamera = false
                     Tween(btn, 0.14, { BackgroundColor3 = baseBg })
                 end)
                 btn.MouseButton1Click:Connect(function()
+                    PulseClick(btn)
                     Tween(btn, 0.08, { BackgroundTransparency = 0.2 })
                     task.delay(0.09, function()
                         Tween(btn, 0.12, { BackgroundTransparency = 0 })
@@ -3801,7 +4609,7 @@ local isRotatingCamera = false
             end
 
             -- ================================================================
-            -- CONTROL: COLOR PICKER
+            -- CONTROL: COLOR PICKER (MOUSE + TOUCH)
             -- ================================================================
             function Section:AddColorPicker(cfg)
                 cfg = cfg or {}
@@ -3991,7 +4799,7 @@ local isRotatingCamera = false
                 local dragSV, dragHue = false, false
 
                 svBox.InputBegan:Connect(function(inp)
-                    if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+                    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
                         dragSV = true
                         s = math.clamp((inp.Position.X - svBox.AbsolutePosition.X) / math.max(svBox.AbsoluteSize.X, 1), 0, 1)
                         v = 1 - math.clamp((inp.Position.Y - svBox.AbsolutePosition.Y) / math.max(svBox.AbsoluteSize.Y, 1), 0, 1)
@@ -4000,7 +4808,7 @@ local isRotatingCamera = false
                 end)
 
                 hueBar.InputBegan:Connect(function(inp)
-                    if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+                    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
                         dragHue = true
                         h = math.clamp((inp.Position.X - hueBar.AbsolutePosition.X) / math.max(hueBar.AbsoluteSize.X, 1), 0, 1)
                         ApplyHSV()
@@ -4008,7 +4816,7 @@ local isRotatingCamera = false
                 end)
 
                 Track(UserInputService.InputChanged:Connect(function(inp)
-                    if inp.UserInputType == Enum.UserInputType.MouseMovement then
+                    if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
                         if dragSV then
                             s = math.clamp((inp.Position.X - svBox.AbsolutePosition.X) / math.max(svBox.AbsoluteSize.X, 1), 0, 1)
                             v = 1 - math.clamp((inp.Position.Y - svBox.AbsolutePosition.Y) / math.max(svBox.AbsoluteSize.Y, 1), 0, 1)
@@ -4021,7 +4829,7 @@ local isRotatingCamera = false
                 end))
 
                 Track(UserInputService.InputEnded:Connect(function(inp)
-                    if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+                    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
                         dragSV = false
                         dragHue = false
                     end
