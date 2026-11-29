@@ -794,9 +794,7 @@ function Uranium:CreateWindow(config)
     -- ========================================================================
     -- CURSOR LOCK / UNLOCK MANAGER (Cursor libre + cámara con clic derecho fuera)
     -- ========================================================================
-    local savedMouseBehavior = UserInputService.MouseBehavior
-    local savedMouseIcon = UserInputService.MouseIconEnabled
-    local isRotatingCamera = false
+local isRotatingCamera = false
 
     local function IsMouseOverUranium(pos)
         if not ScreenGui or not ScreenGui.Parent then return false end
@@ -813,20 +811,15 @@ function Uranium:CreateWindow(config)
 
     local function ApplyCursorState(open)
         if not unlockMouse then return end
+        isRotatingCamera = false
         if open then
-            isRotatingCamera = false
-            savedMouseBehavior = UserInputService.MouseBehavior
-            savedMouseIcon = UserInputService.MouseIconEnabled
             WindowSurface.Modal = true
             UserInputService.MouseIconEnabled = true
             UserInputService.MouseBehavior = Enum.MouseBehavior.Default
         else
-            isRotatingCamera = false
             WindowSurface.Modal = false
-            pcall(function()
-                UserInputService.MouseBehavior = savedMouseBehavior
-                UserInputService.MouseIconEnabled = savedMouseIcon
-            end)
+            UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+            UserInputService.MouseIconEnabled = true
         end
     end
 
@@ -880,8 +873,6 @@ function Uranium:CreateWindow(config)
             end
         end))
     end
-
-    local CloseStatMenu
 
     -- ========================================================================
     -- FIXED LEFT SIDEBAR (Floating Inset Panel - Draggable Only)
@@ -1975,6 +1966,9 @@ function Uranium:CreateWindow(config)
         self._Unloaded = true
         isVisible = false
         ApplyCursorState(false)
+        if MainFrame then
+            MainFrame.Visible = false
+        end
         for _, conn in ipairs(Connections) do
             pcall(function() conn:Disconnect() end)
         end
