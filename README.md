@@ -19,14 +19,14 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/
 
 ### Minimal script template
 ```lua
-local repo = "[https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/main/src/](https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/main/src/)"
+local repo = "https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/refs/heads/main/src/"
 local Uranium = loadstring(game:HttpGet(repo .. "Uranium.lua"))()
 
 local Window = Uranium:CreateWindow({
-    Title = "Uranium",
-    Logo = "rbxassetid://10734950309", -- Roblox asset ID, or nil to use LogoIcon
-    ToggleKey = Enum.KeyCode.RightControl,
-    UnlockMouse = true,
+	Title = "Uranium",
+	Logo = "rbxassetid://10734950309",
+	ToggleKey = Enum.KeyCode.RightControl,
+	UnlockMouse = true,
 })
 
 local Main = Window:CreateCategory("Main")
