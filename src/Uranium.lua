@@ -1,15 +1,3 @@
---[[
-    Uranium UI Library v2.4
-    Aesthetic: Dark Bento Dashboard + Uranium Lime Glow
-    Features:
-      - Roblox Asset Logo + Lucide Icons
-      - Live Theme Engine (compatible with ThemeManager & SaveManager)
-      - Real Active Modules Counter + DisableAllModules()
-      - Click-through blocking + Right-click camera rotation outside UI
-      - User/Game Account Footer Popover (Profile/Game + Censor + Copy ID)
-      - Configurable Stat Card Popover Menus (⋮) + Live Toggleable Glow
-]]
-
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -1450,19 +1438,18 @@ function Uranium:CreateWindow(config)
     -- ========================================================================
     -- SHARED POPOVER MENU FOR STAT CARDS (⋮)
     -- ========================================================================
-    local StatMenu = Create("TextButton", {
+local StatMenu = Create("TextButton", {
         Name = "StatCardPopover",
         BackgroundColor3 = Uranium.Theme.CardBg,
         AnchorPoint = Vector2.new(1, 0),
         Position = UDim2.fromOffset(0, 0),
-        Size = UDim2.fromOffset(196, 0),
-        AutomaticSize = Enum.AutomaticSize.Y,
+        Size = UDim2.fromOffset(204, 0),
         Text = "",
         AutoButtonColor = false,
         Active = true,
         Selectable = false,
         Visible = false,
-        ZIndex = 65,
+        ZIndex = 80,
         Parent = WindowSurface,
     }, {
         Create("UIPadding", {
@@ -1484,6 +1471,7 @@ function Uranium:CreateWindow(config)
 
     local currentStatAnchor = nil
     local statMenuNodes = {}
+    local lastStatOpenTick = 0
 
     CloseStatMenu = function()
         StatMenu.Visible = false
@@ -1503,27 +1491,41 @@ function Uranium:CreateWindow(config)
         end
         table.clear(statMenuNodes)
 
-        local items = (type(itemsSource) == "function") and itemsSource() or itemsSource
+        local items = itemsSource
+        if type(itemsSource) == "function" then
+            local ok, res = pcall(itemsSource)
+            items = ok and res or nil
+        end
+
         if type(items) ~= "table" or #items == 0 then
             CloseStatMenu()
             return
         end
 
         local optionRefreshes = {}
+        local totalH = 14 -- PaddingTop (7) + PaddingBottom (7)
+        local itemCount = 0
 
         for idx, item in ipairs(items) do
+            itemCount += 1
+            if itemCount > 1 then
+                totalH += 3 -- UIListLayout Padding
+            end
+
             if item.Divider then
+                totalH += 1
                 local d = Create("Frame", {
                     BackgroundColor3 = Uranium.Theme.CardStroke,
                     BackgroundTransparency = 0.35,
                     BorderSizePixel = 0,
                     Size = UDim2.new(1, 0, 0, 1),
                     LayoutOrder = idx,
-                    ZIndex = 66,
+                    ZIndex = 81,
                     Parent = StatMenu,
                 })
                 table.insert(statMenuNodes, d)
             elseif item.Header then
+                totalH += 16
                 local hLbl = Create("TextLabel", {
                     BackgroundTransparency = 1,
                     Size = UDim2.new(1, 0, 0, 16),
@@ -1533,13 +1535,14 @@ function Uranium:CreateWindow(config)
                     TextSize = 10,
                     TextXAlignment = Enum.TextXAlignment.Left,
                     LayoutOrder = idx,
-                    ZIndex = 66,
+                    ZIndex = 81,
                     Parent = StatMenu,
                 }, {
                     Create("UIPadding", { PaddingLeft = UDim.new(0, 6) }),
                 })
                 table.insert(statMenuNodes, hLbl)
             else
+                totalH += 28
                 local isDanger = (item.Style == "Danger")
                 local btn = Create("TextButton", {
                     BackgroundColor3 = isDanger and Color3.fromRGB(78, 30, 30) or Uranium.Theme.ElementBg,
@@ -1548,7 +1551,7 @@ function Uranium:CreateWindow(config)
                     Text = "",
                     AutoButtonColor = false,
                     LayoutOrder = idx,
-                    ZIndex = 66,
+                    ZIndex = 81,
                     Parent = StatMenu,
                 })
                 AddCorner(btn, 7)
@@ -1557,7 +1560,7 @@ function Uranium:CreateWindow(config)
                     BackgroundTransparency = 1,
                     Position = UDim2.fromOffset(8, 7),
                     Size = UDim2.fromOffset(14, 14),
-                    ZIndex = 67,
+                    ZIndex = 82,
                     Parent = btn,
                 })
                 local hasIcon = item.Icon and ApplyIcon(ico, item.Icon, isDanger and Uranium.Theme.Negative or Uranium.Theme.TextMuted)
@@ -1573,7 +1576,7 @@ function Uranium:CreateWindow(config)
                     TextSize = 12,
                     TextXAlignment = Enum.TextXAlignment.Left,
                     TextTruncate = Enum.TextTruncate.AtEnd,
-                    ZIndex = 67,
+                    ZIndex = 82,
                     Parent = btn,
                 })
 
@@ -1582,7 +1585,7 @@ function Uranium:CreateWindow(config)
                     Position = UDim2.new(1, -20, 0.5, -7),
                     Size = UDim2.fromOffset(14, 14),
                     Visible = false,
-                    ZIndex = 67,
+                    ZIndex = 82,
                     Parent = btn,
                 })
                 ApplyIcon(check, "check", Uranium.Theme.Accent)
@@ -1605,7 +1608,8 @@ function Uranium:CreateWindow(config)
                 local function UpdateItem(anim)
                     local checked = false
                     if type(item.Checked) == "function" then
-                        checked = item.Checked() == true
+                        local ok, res = pcall(item.Checked)
+                        checked = ok and (res == true)
                     elseif item.Checked == true then
                         checked = true
                     end
@@ -1645,6 +1649,44 @@ function Uranium:CreateWindow(config)
                         CloseStatMenu()
                     end
                 end)
+
+                table.insert(statMenuNodes, btn)
+            end
+        end
+
+        local scale = math.max(UIScale.Scale, 0.01)
+        local winW = WindowSurface.AbsoluteSize.X / scale
+        local winH = WindowSurface.AbsoluteSize.Y / scale
+        local relX = (anchorBtn.AbsolutePosition.X + anchorBtn.AbsoluteSize.X - WindowSurface.AbsolutePosition.X) / scale
+        local relY = (anchorBtn.AbsolutePosition.Y + anchorBtn.AbsoluteSize.Y - WindowSurface.AbsolutePosition.Y) / scale + 6
+
+        relX = math.clamp(relX, 214, winW - 10)
+        relY = math.clamp(relY, 10, math.max(10, winH - totalH - 10))
+
+        StatMenu.Size = UDim2.fromOffset(204, totalH)
+        StatMenu.Position = UDim2.fromOffset(relX, relY)
+        currentStatAnchor = anchorBtn
+        lastStatOpenTick = os.clock()
+        StatMenu.Visible = true
+    end
+
+    Track(UserInputService.InputBegan:Connect(function(inp)
+        if not StatMenu.Visible then return end
+        if os.clock() - lastStatOpenTick < 0.1 then return end
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            local pos = inp.Position
+            local mPos, mSize = StatMenu.AbsolutePosition, StatMenu.AbsoluteSize
+            local insideMenu = pos.X >= mPos.X and pos.X <= mPos.X + mSize.X and pos.Y >= mPos.Y and pos.Y <= mPos.Y + mSize.Y
+            local insideAnchor = false
+            if currentStatAnchor then
+                local bPos, bSize = currentStatAnchor.AbsolutePosition, currentStatAnchor.AbsoluteSize
+                insideAnchor = pos.X >= bPos.X and pos.X <= bPos.X + bSize.X and pos.Y >= bPos.Y and pos.Y <= bPos.Y + bSize.Y
+            end
+            if not insideMenu and not insideAnchor then
+                CloseStatMenu()
+            end
+        end
+    end))
 
                 table.insert(statMenuNodes, btn)
             end
@@ -2362,14 +2404,11 @@ function Uranium:CreateWindow(config)
                 local isGlow = sConfig.Glow == true
                 local menuItems = sConfig.Menu
 
-                local card = Create("TextButton", {
+                local card = Create("Frame", {
                     Name = "StatCard",
                     BackgroundColor3 = Uranium.Theme.CardBg,
                     Size = UDim2.new(1, 0, 1, 0),
-                    Text = "",
-                    AutoButtonColor = false,
                     Active = true,
-                    Selectable = false,
                     ClipsDescendants = true,
                     ZIndex = 6,
                     Parent = rowFrame,
@@ -2466,7 +2505,7 @@ function Uranium:CreateWindow(config)
                     dotsTween = Tween(dotsBtn, 0.12, { BackgroundTransparency = 1 })
                     Tween(dotsIcon, 0.12, { ImageColor3 = Uranium.Theme.TextMuted })
                 end)
-                dotsBtn.MouseButton1Click:Connect(function()
+                dotsBtn.MouseButton1Down:Connect(function()
                     OpenStatMenu(dotsBtn, menuItems)
                 end)
 
