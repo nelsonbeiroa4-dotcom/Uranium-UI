@@ -29,7 +29,7 @@ local KeybindList  = LoadModule("KeybindList.lua")
 
 local Window = Uranium:CreateWindow({
     Title = "Uranium",
-    Logo = "rbxassetid://10734950309",
+    Logo = "rbxassetid://86109037385872",
     LogoRound = true,
     UnlockMouse = true,
     ToggleKey = Enum.KeyCode.RightControl,
@@ -421,7 +421,7 @@ if Watermark then
         Watermark:SetLibrary(Uranium)
         Watermark:Create({
             Title = "Uranium v2.4",
-            Logo = "rbxassetid://10734950309",
+            Logo = "rbxassetid://86109037385872",
             ShowFPS = true,
             ShowPing = true,
             Visible = true,
