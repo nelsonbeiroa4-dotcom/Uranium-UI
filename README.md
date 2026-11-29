@@ -1,5 +1,5 @@
 <p align="center">
-  <img src=<img width="96" height="96" alt="image-removebg-preview" src="https://github.com/user-attachments/assets/e14a021e-85e1-4059-979c-97fdd50eaefa" />
+  <img src=<img width="96" height="96" alt="Uranium-Library-Logo" src="https://github.com/user-attachments/assets/e14a021e-85e1-4059-979c-97fdd50eaefa" />
 </p>
 
 <h1 align="center">Uranium UI</h1>
