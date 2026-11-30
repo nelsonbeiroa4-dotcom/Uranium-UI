@@ -1,5 +1,5 @@
 --[[
-    Uranium UI Library v2.5.1
+    Uranium UI Library v2.5.2
     Aesthetic: Dark Bento Dashboard + Uranium Lime Glow
 ]]
 
@@ -21,7 +21,7 @@ if GlobalEnv.__URANIUM_ACTIVE and type(GlobalEnv.__URANIUM_ACTIVE.Unload) == "fu
 end
 
 local Uranium = {
-    Version = "2.5.1",
+    Version = "2.5.2",
     Flags = {},
     _ThemeBindings = {},
     Theme = {
@@ -1974,12 +1974,19 @@ function Uranium:CreateWindow(config)
     -- SMOOTH WINDOW DRAGGING (Sidebar + TopBar)
     -- ========================================================================
     local dragging = false
+    local dragMoved = false
     local dragStart, startPos
 
     local function BindDragHandle(handle)
         handle.InputBegan:Connect(function(input)
             if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                local bucket = ActiveTweens[MainFrame]
+                if bucket and bucket.Position then
+                    pcall(function() bucket.Position:Cancel() end)
+                    bucket.Position = nil
+                end
                 dragging = true
+                dragMoved = false
                 dragStart = input.Position
                 startPos = MainFrame.Position
             end
@@ -1992,19 +1999,26 @@ function Uranium:CreateWindow(config)
     Track(UserInputService.InputChanged:Connect(function(input)
         if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
             local delta = input.Position - dragStart
-            MainFrame.Position = UDim2.new(
-                startPos.X.Scale,
-                startPos.X.Offset + delta.X,
-                startPos.Y.Scale,
-                startPos.Y.Offset + delta.Y
-            )
+            if not dragMoved and delta.Magnitude > 2 then
+                dragMoved = true
+            end
+            if dragMoved then
+                MainFrame.Position = UDim2.new(
+                    startPos.X.Scale,
+                    startPos.X.Offset + delta.X,
+                    startPos.Y.Scale,
+                    startPos.Y.Offset + delta.Y
+                )
+            end
         end
     end))
 
     Track(UserInputService.InputEnded:Connect(function(input)
         if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+            local wasMoved = dragMoved
             dragging = false
-            if ClampMainFrameToViewport then
+            dragMoved = false
+            if wasMoved and ClampMainFrameToViewport then
                 ClampMainFrameToViewport(true)
             end
         end
@@ -2208,18 +2222,30 @@ function Uranium:CreateWindow(config)
     local isTouchDevice = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 
     ClampMainFrameToViewport = function(animated)
-        local cam = workspace.CurrentCamera
-        if not cam or not MainFrame then return end
-        local vp = cam.ViewportSize
+        if not ScreenGui or not MainFrame then return end
+        local sgPos = ScreenGui.AbsolutePosition
+        local sgSize = ScreenGui.AbsoluteSize
+        if sgSize.X <= 0 or sgSize.Y <= 0 then return end
+
         local abs = MainFrame.AbsoluteSize
         local halfW = abs.X * 0.5
         local halfH = abs.Y * 0.5
         local pad = isTouchDevice and 10 or 20
 
-        local curX = MainFrame.AbsolutePosition.X + halfW
-        local curY = MainFrame.AbsolutePosition.Y + halfH
-        local clampedX = math.clamp(curX, halfW + pad, math.max(halfW + pad, vp.X - halfW - pad))
-        local clampedY = math.clamp(curY, halfH + pad, math.max(halfH + pad, vp.Y - halfH - pad))
+        local minX = halfW + pad
+        local maxX = sgSize.X - halfW - pad
+        local minY = halfH + pad
+        local maxY = sgSize.Y - halfH - pad
+
+        local curX = (MainFrame.AbsolutePosition.X - sgPos.X) + halfW
+        local curY = (MainFrame.AbsolutePosition.Y - sgPos.Y) + halfH
+
+        local clampedX = (minX > maxX) and (sgSize.X * 0.5) or math.clamp(curX, minX, maxX)
+        local clampedY = (minY > maxY) and (sgSize.Y * 0.5) or math.clamp(curY, minY, maxY)
+
+        if math.abs(clampedX - curX) < 1 and math.abs(clampedY - curY) < 1 then
+            return
+        end
 
         local targetPos = UDim2.fromOffset(clampedX, clampedY)
         if animated then
@@ -2310,16 +2336,18 @@ function Uranium:CreateWindow(config)
     Uranium:_BindTheme(MobileIcon, "ImageColor3", "Accent")
 
     local function SnapMobileToggleToEdge()
-        local cam = workspace.CurrentCamera
-        if not cam then return end
-        local vp = cam.ViewportSize
-        local abs = MobileToggle.AbsolutePosition
-        local snapRight = (abs.X + btnSize * 0.5) > (vp.X * 0.5)
-        local targetX = snapRight and (vp.X - btnSize - 14) or 14
-        local targetY = math.clamp(abs.Y, 44, math.max(44, vp.Y - btnSize - 24))
+        if not ScreenGui then return end
+        local sgPos = ScreenGui.AbsolutePosition
+        local sgSize = ScreenGui.AbsoluteSize
+        if sgSize.X <= 0 or sgSize.Y <= 0 then return end
+
+        local localX = MobileToggle.AbsolutePosition.X - sgPos.X
+        local localY = MobileToggle.AbsolutePosition.Y - sgPos.Y
+        local snapRight = (localX + btnSize * 0.5) > (sgSize.X * 0.5)
+        local targetX = snapRight and (sgSize.X - btnSize - 14) or 14
+        local targetY = math.clamp(localY, 44, math.max(44, sgSize.Y - btnSize - 24))
         Tween(MobileToggle, 0.22, { Position = UDim2.fromOffset(targetX, targetY) })
     end
-
     local mobDragging, mobMoved = false, false
     local mobDragStart, mobStartPos
 
