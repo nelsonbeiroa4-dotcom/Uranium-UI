@@ -2735,6 +2735,87 @@ function Uranium:CreateWindow(config)
     end
 
     function Window:ShowDialog(cfg) return self:CreateDialog(cfg) end
+
+    function Window:ShowContextMenu(items, position)
+        if self._Unloaded or type(items) ~= "table" then return nil end
+        if self._ContextMenu and self._ContextMenu.Destroy then self._ContextMenu:Destroy() end
+        local point = typeof(position) == "Vector2" and position or UserInputService:GetMouseLocation()
+        local menuHeight = math.max(38, (#items * 31) + 10)
+        local menu = Create("Frame", {
+            Name = "UraniumContextMenu", BackgroundColor3 = Uranium.Theme.CardBg,
+            Position = UDim2.fromOffset(point.X, point.Y), Size = UDim2.fromOffset(196, menuHeight),
+            ZIndex = 240, Parent = ScreenGui,
+        })
+        AddCorner(menu, 10)
+        local stroke = AddStroke(menu, Uranium.Theme.CardStroke, 1)
+        Uranium:_BindTheme(menu, "BackgroundColor3", "CardBg")
+        Uranium:_BindTheme(stroke, "Color", "CardStroke")
+        Create("UIPadding", {
+            PaddingTop = UDim.new(0, 5), PaddingBottom = UDim.new(0, 5),
+            PaddingLeft = UDim.new(0, 5), PaddingRight = UDim.new(0, 5), Parent = menu,
+        })
+        Create("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder, Parent = menu })
+        local object = { Frame = menu, Destroyed = false }
+        function object:Destroy()
+            if self.Destroyed then return end
+            self.Destroyed = true
+            if Window._ContextDismissConnection then
+                Window._ContextDismissConnection:Disconnect()
+                Window._ContextDismissConnection = nil
+            end
+            if menu and menu.Parent then menu:Destroy() end
+            if Window._ContextMenu == self then Window._ContextMenu = nil end
+        end
+        for index, item in ipairs(items) do
+            if item.Divider then
+                local line = Create("Frame", {
+                    BackgroundColor3 = Uranium.Theme.CardStroke, BorderSizePixel = 0,
+                    Size = UDim2.new(1, 0, 0, 1), LayoutOrder = index, ZIndex = 241, Parent = menu,
+                })
+                Uranium:_BindTheme(line, "BackgroundColor3", "CardStroke")
+            elseif item.Header then
+                Create("TextLabel", {
+                    BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 22),
+                    FontFace = Uranium.Fonts.Bold, Text = tostring(item.Header),
+                    TextColor3 = Uranium.Theme.TextMuted, TextSize = 10,
+                    TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = index,
+                    ZIndex = 241, Parent = menu,
+                })
+            else
+                local button = Create("TextButton", {
+                    BackgroundColor3 = Uranium.Theme.CardBg, BackgroundTransparency = 1,
+                    Size = UDim2.new(1, 0, 0, 28), Text = tostring(item.Title or "Action"),
+                    FontFace = Uranium.Fonts.Medium,
+                    TextColor3 = item.Style == "Danger" and Uranium.Theme.Negative or Uranium.Theme.TextPrimary,
+                    TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = index,
+                    ZIndex = 241, Parent = menu,
+                })
+                Create("UIPadding", { PaddingLeft = UDim.new(0, 8), Parent = button })
+                button.MouseEnter:Connect(function()
+                    button.BackgroundTransparency = 0.75
+                    button.BackgroundColor3 = Uranium.Theme.ElementHover
+                end)
+                button.MouseLeave:Connect(function() button.BackgroundTransparency = 1 end)
+                button.MouseButton1Click:Connect(function()
+                    if item.Callback then Uranium:SafeCallback("ContextMenu:" .. tostring(item.Title), item.Callback) end
+                    if not item.KeepOpen then object:Destroy() end
+                end)
+            end
+        end
+        Window._ContextMenu = object
+        Window._ContextDismissConnection = UserInputService.InputBegan:Connect(function(input)
+            if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.MouseButton2 then return end
+            task.defer(function()
+                if object.Destroyed or not menu.Parent then return end
+                local mouse = UserInputService:GetMouseLocation()
+                local p, s = menu.AbsolutePosition, menu.AbsoluteSize
+                local inside = mouse.X >= p.X and mouse.X <= p.X + s.X and mouse.Y >= p.Y and mouse.Y <= p.Y + s.Y
+                if not inside then object:Destroy() end
+            end)
+        end)
+        return object
+    end
+
     function Window:GetState(flag) return Uranium.StateManager:Get(flag) end
     function Window:SetState(flag, value) return Uranium.StateManager:Set(flag, value) end
 
@@ -4287,6 +4368,33 @@ function Uranium:CreateWindow(config)
 
                 task.defer(SyncColumnsHeight)
                 return item
+            end
+
+            function Section:AddCustom(name, cfg)
+                cfg = cfg or {}
+                local factory = Uranium.ComponentRegistry[name]
+                if type(factory) ~= "function" then
+                    warn("[Uranium] Unknown custom component: " .. tostring(name))
+                    return nil
+                end
+                local ok, result = Uranium:SafeCallback("ComponentFactory:" .. tostring(name), factory, {
+                    Parent = body,
+                    Section = Section,
+                    Window = Window,
+                    Theme = Uranium.Theme,
+                    Create = Create,
+                    BindTheme = function(object, property, key) Uranium:_BindTheme(object, property, key) end,
+                }, cfg)
+                if not ok or type(result) ~= "table" or not result.Frame or not result.Control then
+                    warn("[Uranium] Custom component factory must return { Frame = GuiObject, Control = table }")
+                    return nil
+                end
+                RegisterItem(result.Frame, result.SearchText or cfg.Title or name, result.Control, {
+                    Flag = cfg.Flag, Title = cfg.Title or name, Description = cfg.Description,
+                    _TitleLabel = result.TitleLabel, _DescriptionLabel = result.DescriptionLabel,
+                    Tooltip = cfg.Tooltip, Dependency = cfg.Dependency, ContextMenu = cfg.ContextMenu,
+                })
+                return result.Control
             end
 
             -- ================================================================
