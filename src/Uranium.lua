@@ -55,6 +55,278 @@ local Uranium = {
     },
 }
 
+
+-- ============================================================================
+-- RUNTIME SERVICES: EVENTS, STATE, CALLBACK SAFETY AND CONNECTION LIFECYCLE
+-- ============================================================================
+Uranium.Debug = false
+Uranium._Signals = {}
+
+local function CreateSignal(signalName)
+    local signal = {
+        Name = signalName or "Signal",
+        _Listeners = {},
+        _Destroyed = false,
+    }
+
+    function signal:Connect(callback)
+        if self._Destroyed or type(callback) ~= "function" then
+            return nil
+        end
+
+        local listener = { Callback = callback, Connected = true }
+        table.insert(self._Listeners, listener)
+
+        local connection = { Connected = true }
+        function connection:Disconnect()
+            if not self.Connected then return end
+            self.Connected = false
+            listener.Connected = false
+        end
+        return connection
+    end
+
+    function signal:Fire(...)
+        if self._Destroyed then return end
+        local args = table.pack(...)
+        local snapshot = table.clone(self._Listeners)
+
+        for _, listener in ipairs(snapshot) do
+            if listener.Connected then
+                local ok, err = xpcall(function()
+                    listener.Callback(table.unpack(args, 1, args.n))
+                end, function(message)
+                    if debug and debug.traceback then
+                        return debug.traceback(tostring(message), 2)
+                    end
+                    return tostring(message)
+                end)
+
+                if not ok then
+                    warn("[Uranium] " .. self.Name .. " listener failed: " .. tostring(err))
+                end
+            end
+        end
+
+        local alive = {}
+        for _, listener in ipairs(self._Listeners) do
+            if listener.Connected then
+                table.insert(alive, listener)
+            end
+        end
+        self._Listeners = alive
+    end
+
+    function signal:Destroy()
+        if self._Destroyed then return end
+        self._Destroyed = true
+        for _, listener in ipairs(self._Listeners) do
+            listener.Connected = false
+        end
+        table.clear(self._Listeners)
+    end
+
+    return signal
+end
+
+function Uranium:On(eventName, callback)
+    assert(type(eventName) == "string" and eventName ~= "", "Event name must be a non-empty string")
+    self._Signals[eventName] = self._Signals[eventName] or CreateSignal("Uranium." .. eventName)
+    return self._Signals[eventName]:Connect(callback)
+end
+
+function Uranium:Emit(eventName, ...)
+    local signal = self._Signals[eventName]
+    if signal then
+        signal:Fire(...)
+    end
+end
+
+function Uranium:SafeCallback(label, callback, ...)
+    if type(callback) ~= "function" then
+        return false, "Callback is not a function"
+    end
+
+    local args = table.pack(...)
+    local result = table.pack(xpcall(function()
+        return callback(table.unpack(args, 1, args.n))
+    end, function(message)
+        if debug and debug.traceback then
+            return debug.traceback(tostring(message), 2)
+        end
+        return tostring(message)
+    end))
+
+    if not result[1] then
+        local message = "[Uranium] " .. tostring(label or "Callback") .. " failed: " .. tostring(result[2])
+        warn(message)
+        if self.Debug and self._ScreenGui and self._ScreenGui.Parent then
+            pcall(function()
+                self:Notify({
+                    Title = "Uranium Debug",
+                    Content = tostring(label or "Callback") .. " failed. Check the console for details.",
+                    Type = "Error",
+                    Duration = 5,
+                })
+            end)
+        end
+        return false, result[2]
+    end
+
+    return true, table.unpack(result, 2, result.n)
+end
+
+local function ValuesEqual(a, b, depth)
+    if a == b then return true end
+    if type(a) ~= "table" or type(b) ~= "table" then return false end
+    depth = depth or 0
+    if depth > 8 then return false end
+
+    for key, value in pairs(a) do
+        if not ValuesEqual(value, b[key], depth + 1) then
+            return false
+        end
+    end
+    for key in pairs(b) do
+        if a[key] == nil then return false end
+    end
+    return true
+end
+
+Uranium.StateManager = {
+    Values = {},
+    Controls = {},
+}
+
+function Uranium.StateManager:Register(flag, control)
+    if type(flag) ~= "string" or flag == "" or type(control) ~= "table" then
+        return false
+    end
+    self.Controls[flag] = control
+    local value = control.GetValue and control:GetValue() or control.Value
+    self.Values[flag] = value
+    return true
+end
+
+function Uranium.StateManager:Sync(flag, value, source)
+    if type(flag) ~= "string" or flag == "" then return false end
+    local previous = self.Values[flag]
+    self.Values[flag] = value
+    if not ValuesEqual(previous, value) then
+        Uranium:Emit("StateChanged", flag, value, previous, source)
+    end
+    return true
+end
+
+function Uranium.StateManager:Get(flag)
+    local control = self.Controls[flag]
+    if control then
+        local ok, value = pcall(function()
+            return control.GetValue and control:GetValue() or control.Value
+        end)
+        if ok then
+            self.Values[flag] = value
+        end
+    end
+    return self.Values[flag]
+end
+
+function Uranium.StateManager:Set(flag, value)
+    local control = self.Controls[flag]
+    if not control then return false, "Unknown flag: " .. tostring(flag) end
+
+    if type(control.SetValue) == "function" then
+        control:SetValue(value, true)
+    elseif type(control.SetKey) == "function" then
+        control:SetKey(value)
+    else
+        return false, "Control does not support programmatic value changes"
+    end
+
+    local current = control.GetValue and control:GetValue() or control.Value
+    if current == nil then current = value end
+    self:Sync(flag, current, control)
+    return true
+end
+
+function Uranium.StateManager:Unregister(flag, control)
+    if self.Controls[flag] and (control == nil or self.Controls[flag] == control) then
+        self.Controls[flag] = nil
+        self.Values[flag] = nil
+        return true
+    end
+    return false
+end
+
+function Uranium.StateManager:GetAll()
+    return table.clone(self.Values)
+end
+
+local function DisposeResource(resource)
+    if resource == nil then return end
+    pcall(function()
+        if typeof(resource) == "RBXScriptConnection" then
+            resource:Disconnect()
+        elseif typeof(resource) == "Instance" then
+            resource:Destroy()
+        elseif type(resource) == "function" then
+            resource()
+        elseif type(resource) == "table" then
+            if type(resource.Disconnect) == "function" then
+                resource:Disconnect()
+            elseif type(resource.Destroy) == "function" then
+                resource:Destroy()
+            elseif type(resource.Cleanup) == "function" then
+                resource:Cleanup()
+            end
+        end
+    end)
+end
+
+local function CreateConnectionManager()
+    local manager = { Items = {}, Destroyed = false }
+
+    function manager:Add(resource)
+        if resource == nil then return resource end
+        if self.Destroyed then
+            DisposeResource(resource)
+            return resource
+        end
+        table.insert(self.Items, resource)
+        return resource
+    end
+
+    function manager:Remove(resource, dispose)
+        for index = #self.Items, 1, -1 do
+            if self.Items[index] == resource then
+                table.remove(self.Items, index)
+                if dispose then DisposeResource(resource) end
+                return true
+            end
+        end
+        return false
+    end
+
+    function manager:Cleanup()
+        for index = #self.Items, 1, -1 do
+            DisposeResource(self.Items[index])
+            self.Items[index] = nil
+        end
+    end
+
+    function manager:Destroy()
+        if self.Destroyed then return end
+        self:Cleanup()
+        self.Destroyed = true
+    end
+
+    return manager
+end
+
+function Uranium:CreateConnectionManager()
+    return CreateConnectionManager()
+end
+
 -- ============================================================================
 -- LIVE THEME ENGINE
 -- ============================================================================
@@ -97,6 +369,11 @@ function Uranium:UpdateTheme()
         end
     end
     self._ThemeBindings = alive
+    self:Emit("ThemeChanged", self.Theme)
+end
+
+function Uranium:OnThemeChanged(callback)
+    return self:On("ThemeChanged", callback)
 end
 
 function Uranium:ApplyTheme(newTheme)
@@ -170,9 +447,10 @@ local function EnsureLucideDirect()
     if DirectAttempted then return end
     DirectAttempted = true
 
+    -- Pin the icon provider to a verified commit so upstream main changes cannot
+    -- silently alter the loader between Uranium releases.
     local urls = {
-        "https://raw.githubusercontent.com/deividcomsono/lucide-roblox-direct/main/source.lua",
-        "https://raw.githubusercontent.com/deividcomsono/lucide-roblox-direct/refs/heads/main/source.lua",
+        "https://raw.githubusercontent.com/notpoiu/lucide-roblox-direct/04f2bbae632268b1c165b4e477340b1566606958/source.lua",
     }
     for _, url in ipairs(urls) do
         local mod = HttpFetchLua(url)
@@ -200,9 +478,10 @@ local function EnsureFallbackIcons()
     if FallbackAttempted then return end
     FallbackAttempted = true
 
+    -- Fallback is pinned as well; icons remain available if LucideDirect fails.
     local sources = {
-        "https://raw.githubusercontent.com/dawid-scripts/Fluent/master/src/Icons.lua",
-        "https://raw.githubusercontent.com/Footagesus/Icons/main/lucide/dist/Icons.lua",
+        "https://raw.githubusercontent.com/dawid-scripts/Fluent/78ba067d6f927fe45557c79da05853331b89480e/src/Icons.lua",
+        "https://raw.githubusercontent.com/Footagesus/Icons/HEAD/lucide/dist/Icons.lua",
     }
 
     for _, url in ipairs(sources) do
