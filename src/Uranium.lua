@@ -3716,6 +3716,12 @@ function Uranium:CreateWindow(config)
 
                     function component:OnChanged(callback) return self._Events.Changed:Connect(callback) end
                     function component:OnDestroy(callback) return self._Events.Destroyed:Connect(callback) end
+                    function component:NotifyChanged(value, previous)
+                        if self._Destroyed then return end
+                        self._Events.Changed:Fire(value, previous)
+                        if cfgFlag then Uranium.StateManager:Sync(cfgFlag, value, self) end
+                        self._Window:_Emit("ControlChanged", self, value, previous)
+                    end
                     function component:SetVisible(state)
                         if self._Destroyed or not self._Frame then return false end
                         self._Frame.Visible = state == true
@@ -4360,14 +4366,18 @@ function Uranium:CreateWindow(config)
 
                         optBtn.MouseButton1Click:Connect(function()
                             if multi then
+                                local previous = table.clone(selected)
                                 selected[opt] = not selected[opt]
                                 DropdownObj.Value = selected
+                                DropdownObj:NotifyChanged(selected, previous)
                                 UpdateDisplay()
                                 RebuildOptions()
                                 if callback then task.spawn(callback, selected) end
                             else
+                                local previous = selected
                                 selected = opt
                                 DropdownObj.Value = selected
+                                DropdownObj:NotifyChanged(selected, previous)
                                 UpdateDisplay()
                                 RebuildOptions()
                                 opened = false
@@ -4792,14 +4802,18 @@ function Uranium:CreateWindow(config)
 
                         optBtn.MouseButton1Click:Connect(function()
                             if multi then
+                                local previous = table.clone(selected)
                                 selected[opt] = not selected[opt]
                                 DropdownObj.Value = selected
+                                DropdownObj:NotifyChanged(selected, previous)
                                 UpdateDisplay()
                                 PaintNodes()
                                 if callback then task.spawn(callback, selected) end
                             else
+                                local previous = selected
                                 selected = opt
                                 DropdownObj.Value = selected
+                                DropdownObj:NotifyChanged(selected, previous)
                                 UpdateDisplay()
                                 PaintNodes()
                                 opened = false
@@ -5531,8 +5545,10 @@ function Uranium:CreateWindow(config)
                         txt = txt:gsub("[^%d%.%-]", "")
                         box.Text = txt
                     end
+                    local previous = value
                     value = txt
                     InputObj.Value = value
+                    if not ValuesEqual(previous, value) then InputObj:NotifyChanged(value, previous) end
                     if callback and (not finished or enterPressed) then
                         task.spawn(callback, value)
                     end
@@ -5548,8 +5564,10 @@ function Uranium:CreateWindow(config)
                                 return
                             end
                         end
+                        local previous = value
                         value = txt
                         InputObj.Value = value
+                        if not ValuesEqual(previous, value) then InputObj:NotifyChanged(value, previous) end
                         if callback then task.spawn(callback, value) end
                     end)
                 end
@@ -5632,7 +5650,9 @@ function Uranium:CreateWindow(config)
                         box.Text = string.sub(box.Text, 1, maxCharacters)
                         return
                     end
+                    local previous = value
                     value, obj.Value = box.Text, box.Text
+                    if not ValuesEqual(previous, value) then obj:NotifyChanged(value, previous) end
                     counter.Text = tostring(#value) .. (maxCharacters > 0 and ("/" .. maxCharacters) or "")
                     if callback and not finished then Uranium:SafeCallback("TextArea:" .. title, callback, value) end
                 end)
