@@ -3963,7 +3963,7 @@ function Uranium:CreateWindow(config)
                         Window:_NotifyModulesChanged()
                     end
                     if not silent and callback then
-                        task.spawn(callback, value)
+                        task.spawn(function() Uranium:SafeCallback("Control", callback, value) end)
                     end
                 end
 
@@ -4164,7 +4164,7 @@ function Uranium:CreateWindow(config)
                     thumb.Position = UDim2.new(alpha, -6, 0.5, -6)
                     valLbl.Text = tostring(value) .. suffix
                     if not silent and callback then
-                        task.spawn(callback, value)
+                        task.spawn(function() Uranium:SafeCallback("Control", callback, value) end)
                     end
                 end
 
@@ -4372,7 +4372,7 @@ function Uranium:CreateWindow(config)
                                 DropdownObj:NotifyChanged(selected, previous)
                                 UpdateDisplay()
                                 RebuildOptions()
-                                if callback then task.spawn(callback, selected) end
+                                if callback then task.spawn(function() Uranium:SafeCallback("Control", callback, selected) end) end
                             else
                                 local previous = selected
                                 selected = opt
@@ -4384,7 +4384,7 @@ function Uranium:CreateWindow(config)
                                 tray.Visible = false
                                 Tween(chevron, 0.16, { Rotation = 0 })
                                 task.defer(SyncColumnsHeight)
-                                if callback then task.spawn(callback, selected) end
+                                if callback then task.spawn(function() Uranium:SafeCallback("Control", callback, selected) end) end
                             end
                         end)
 
@@ -4418,7 +4418,7 @@ function Uranium:CreateWindow(config)
                     UpdateDisplay()
                     RebuildOptions()
                     if not silent and callback then
-                        task.spawn(callback, selected)
+                        task.spawn(function() Uranium:SafeCallback("Control", callback, selected) end)
                     end
                 end
 
@@ -4808,7 +4808,7 @@ function Uranium:CreateWindow(config)
                                 DropdownObj:NotifyChanged(selected, previous)
                                 UpdateDisplay()
                                 PaintNodes()
-                                if callback then task.spawn(callback, selected) end
+                                if callback then task.spawn(function() Uranium:SafeCallback("Control", callback, selected) end) end
                             else
                                 local previous = selected
                                 selected = opt
@@ -4819,7 +4819,7 @@ function Uranium:CreateWindow(config)
                                 opened = false
                                 Tween(chevron, 0.18, { Rotation = 0 })
                                 UpdateTrayHeight(true)
-                                if callback then task.spawn(callback, selected) end
+                                if callback then task.spawn(function() Uranium:SafeCallback("Control", callback, selected) end) end
                             end
                         end)
 
@@ -4902,7 +4902,7 @@ function Uranium:CreateWindow(config)
                     UpdateDisplay()
                     PaintNodes()
                     if not silent and callback then
-                        task.spawn(callback, selected)
+                        task.spawn(function() Uranium:SafeCallback("Control", callback, selected) end)
                     end
                 end
 
@@ -5191,7 +5191,7 @@ function Uranium:CreateWindow(config)
                             PaintNode(n)
                         end
                         if callback then
-                            task.spawn(callback, selected, plr)
+                            task.spawn(function() Uranium:SafeCallback("Control", callback, selected, plr) end)
                         end
                     end)
 
@@ -5316,7 +5316,7 @@ function Uranium:CreateWindow(config)
                         PaintNode(n)
                     end
                     if not silent and callback then
-                        task.spawn(callback, selected)
+                        task.spawn(function() Uranium:SafeCallback("Control", callback, selected) end)
                     end
                 end
 
@@ -5443,7 +5443,7 @@ function Uranium:CreateWindow(config)
                             Tween(btn, 0.12, { BackgroundTransparency = 0 })
                         end
                     end)
-                    if callback then task.spawn(callback) end
+                    if callback then task.spawn(function() Uranium:SafeCallback("Control", callback) end) end
                 end)
 
                 RegisterItem(btn, title)
@@ -5526,7 +5526,7 @@ function Uranium:CreateWindow(config)
                     InputObj.Value = value
                     box.Text = value
                     if not silent and callback then
-                        task.spawn(callback, value)
+                        task.spawn(function() Uranium:SafeCallback("Control", callback, value) end)
                     end
                 end
 
@@ -5550,7 +5550,7 @@ function Uranium:CreateWindow(config)
                     InputObj.Value = value
                     if not ValuesEqual(previous, value) then InputObj:NotifyChanged(value, previous) end
                     if callback and (not finished or enterPressed) then
-                        task.spawn(callback, value)
+                        task.spawn(function() Uranium:SafeCallback("Control", callback, value) end)
                     end
                 end)
 
@@ -5568,7 +5568,7 @@ function Uranium:CreateWindow(config)
                         value = txt
                         InputObj.Value = value
                         if not ValuesEqual(previous, value) then InputObj:NotifyChanged(value, previous) end
-                        if callback then task.spawn(callback, value) end
+                        if callback then task.spawn(function() Uranium:SafeCallback("Control", callback, value) end) end
                     end)
                 end
 
@@ -5935,16 +5935,16 @@ function Uranium:CreateWindow(config)
                         if listening then return end
                         if mode == "Toggle" then
                             activeState = not activeState
-                            if callback then task.spawn(callback, activeState) end
+                            if callback then task.spawn(function() Uranium:SafeCallback("Control", callback, activeState) end) end
                         elseif mode == "Hold" then
                             activeState = true
-                            if callback then task.spawn(callback, true) end
+                            if callback then task.spawn(function() Uranium:SafeCallback("Control", callback, true) end) end
                         end
                     end,
                     OnRelease = function()
                         if mode == "Hold" and activeState then
                             activeState = false
-                            if callback then task.spawn(callback, false) end
+                            if callback then task.spawn(function() Uranium:SafeCallback("Control", callback, false) end) end
                         end
                     end,
                 }
@@ -6159,7 +6159,7 @@ function Uranium:CreateWindow(config)
                     hueCursor.Position = UDim2.new(h, -4, 0.5, -7)
                     hexBox.Text = ColorToHex(color)
                     if not silent and callback then
-                        task.spawn(callback, color)
+                        task.spawn(function() Uranium:SafeCallback("Control", callback, color) end)
                     end
                 end
 
