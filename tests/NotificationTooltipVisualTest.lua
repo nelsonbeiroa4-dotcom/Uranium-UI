@@ -154,5 +154,5 @@ Uranium:Notify({
 })
 
 print("[Uranium] Notification & Tooltip Visual QA loaded")
-print("[Uranium] Notification border is a native Frame border inside CanvasGroup; no UIStroke is used for toast outlines.")
+print("[Uranium] Notification border is a child Frame inside CanvasGroup; no UIStroke is used for toast outlines.")
 print("[Uranium] RightControl hides/shows the window")
