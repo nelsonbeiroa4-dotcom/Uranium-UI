@@ -1,5 +1,5 @@
 --[[
-    Uranium UI - Enhanced SaveManager v2.5
+    Uranium UI - SaveManager v3.0
     JSON persistence, Autoload, Flag Filtering & Clipboard Import/Export
 ]]
 
@@ -241,6 +241,12 @@ end
 function SaveManager:IgnoreThemeSettings()
     self:SetIgnoreIndexes({
         "__ThemePreset",
+        "__ThemeTextSize",
+        "__ThemeCornerRadius",
+        "__ThemeBackgroundTransparency",
+        "__ThemeAnimationsEnabled",
+        "__ThemeAnimationSpeed",
+        "__ThemeFont",
         "__ThemeCustomName",
         "__ThemeCustomList",
         "__ThemeImportBox",
