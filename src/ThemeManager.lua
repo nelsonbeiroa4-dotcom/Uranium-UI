@@ -368,6 +368,80 @@ function ThemeManager:ApplyToTab(tab)
 
     sec:AddDivider()
 
+    -- Advanced script UI settings. These controls are optional and only affect theme metadata.
+    sec:AddDivider()
+    sec:AddParagraph({
+        Title = "Advanced Appearance",
+        Content = "Fine-tune text size, corner radius, transparency, fonts and animation speed.",
+    })
+
+    local themeSizes = self.Library.Theme.TextSizes or {}
+    sec:AddNumericInput({
+        Title = "Global Text Size",
+        Min = 8, Max = 18, Step = 1, Decimals = 0,
+        Default = themeSizes.Default or 12,
+        Flag = "__ThemeTextSize",
+        Callback = function(value)
+            self.Library:ApplyTheme({ TextSizes = { Default = value } })
+        end,
+    })
+
+    local themeCorners = self.Library.Theme.CornerRadii or {}
+    sec:AddNumericInput({
+        Title = "Corner Radius",
+        Min = 0, Max = 20, Step = 1, Decimals = 0,
+        Default = themeCorners.Default or 10,
+        Suffix = " px",
+        Flag = "__ThemeCornerRadius",
+        Callback = function(value)
+            self.Library:ApplyTheme({ CornerRadii = { Default = value } })
+        end,
+    })
+
+    local themeTransparency = self.Library.Theme.Transparency or {}
+    sec:AddNumericInput({
+        Title = "Background Transparency",
+        Min = 0, Max = 0.5, Step = 0.05, Decimals = 2,
+        Default = themeTransparency.Background or 0,
+        Flag = "__ThemeBackgroundTransparency",
+        Callback = function(value)
+            self.Library:ApplyTheme({ Transparency = { Background = value } })
+        end,
+    })
+
+    local animationSettings = self.Library.Theme.Animations or {}
+    sec:AddToggle({
+        Title = "Enable Animations",
+        Default = animationSettings.Enabled ~= false,
+        Flag = "__ThemeAnimationsEnabled",
+        Callback = function(enabled)
+            self.Library:ApplyTheme({ Animations = { Enabled = enabled } })
+        end,
+    })
+
+    sec:AddNumericInput({
+        Title = "Animation Speed",
+        Min = 0.25, Max = 4, Step = 0.25, Decimals = 2,
+        Default = animationSettings.Speed or 1,
+        Flag = "__ThemeAnimationSpeed",
+        Callback = function(value)
+            self.Library:ApplyTheme({ Animations = { Speed = value } })
+        end,
+    })
+
+    local fontChoices = { "Gotham", "GothamMedium", "GothamBold", "Code", "RobotoMono", "Arial" }
+    local currentFont = (self.Library.Theme.Custom and self.Library.Theme.Custom.Font) or "Gotham"
+    if typeof(currentFont) == "EnumItem" then currentFont = currentFont.Name end
+    sec:AddDropdown({
+        Title = "Interface Font",
+        Values = fontChoices,
+        Default = tostring(currentFont),
+        Flag = "__ThemeFont",
+        Callback = function(fontName)
+            self.Library:ApplyTheme({ Custom = { Font = fontName } })
+        end,
+    })
+
     -- Custom Theme File Management
     local themeNameInput = sec:AddInput({
         Title = "Custom Name",
