@@ -6529,7 +6529,7 @@ function Uranium:CreateWindow(config)
                     local valid = obj:Validate()
                     if valid and callback and (not finished or enterPressed) then Uranium:SafeCallback("TextArea:" .. title, callback, value) end
                 end)
-                RegisterItem(wrap, title .. " " .. (cfg.Placeholder or ""), obj, { Flag = cfg.Flag, Title = title, Description = cfg.Description, _TitleLabel = titleLabel, _DescriptionLabel = descriptionLabel, Tooltip = cfg.Tooltip })
+                RegisterItem(wrap, title .. " " .. (cfg.Placeholder or ""), obj, { Flag = cfg.Flag, Title = title, Description = cfg.Description, _TitleLabel = titleLabel, _DescriptionLabel = descriptionLabel, Tooltip = cfg.Tooltip, Dependency = cfg.Dependency, ContextMenu = cfg.ContextMenu })
                 return obj
             end
 
@@ -6792,6 +6792,11 @@ function Uranium:CreateWindow(config)
                     Type = "Groupbox", _Frame = wrap, _Content = content,
                     _Children = {}, _Section = Section, _Window = Window,
                 }
+                function group:_AppendSearch(text)
+                    if self._RegisteredItem then
+                        self._RegisteredItem.SearchText = self._RegisteredItem.SearchText .. " " .. string.lower(tostring(text or ""))
+                    end
+                end
                 function group:AddLabel(text)
                     local label = Create("TextLabel", {
                         BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0),
@@ -6806,6 +6811,7 @@ function Uranium:CreateWindow(config)
                     function obj:GetText() return label.Text end
                     RegisterItem(label, label.Text, obj, { Title = label.Text, _TitleLabel = label })
                     table.insert(self._Children, obj)
+                    self:_AppendSearch(label.Text)
                     return obj
                 end
                 function group:AddButton(buttonCfg)
@@ -6825,6 +6831,7 @@ function Uranium:CreateWindow(config)
                     end)
                     RegisterItem(button, buttonCfg.Title or "Button", obj, { Title = buttonCfg.Title or "Button", _TitleLabel = button, Tooltip = buttonCfg.Tooltip })
                     table.insert(self._Children, obj)
+                    self:_AppendSearch(buttonCfg.Title or "Button")
                     return obj
                 end
                 function group:AddToggle(toggleCfg)
@@ -6867,6 +6874,7 @@ function Uranium:CreateWindow(config)
                         Tooltip = toggleCfg.Tooltip, Dependency = toggleCfg.Dependency,
                     })
                     table.insert(self._Children, obj)
+                    self:_AppendSearch(itemTitle)
                     return obj
                 end
                 function group:AddInput(inputCfg)
@@ -6913,6 +6921,7 @@ function Uranium:CreateWindow(config)
                         Flag = inputCfg.Flag, Title = itemTitle, _TitleLabel = label, Tooltip = inputCfg.Tooltip,
                     })
                     table.insert(self._Children, obj)
+                    self:_AppendSearch(itemTitle .. " " .. (inputCfg.Placeholder or ""))
                     return obj
                 end
                 function group:AddDropdown(dropCfg)
@@ -6946,16 +6955,24 @@ function Uranium:CreateWindow(config)
                     end
                     function obj:GetValue() return selected end
                     button.MouseButton1Click:Connect(function()
-                        if #options == 0 then return end
-                        local nextIndex = 1
-                        for index, option in ipairs(options) do if optionValue(option) == selected then nextIndex = (index % #options) + 1 break end end
-                        obj:SetValue(optionValue(options[nextIndex]))
+                        local menu = {}
+                        for _, option in ipairs(options) do
+                            local optionVal, optionText = optionValue(option), optionTitle(option)
+                            table.insert(menu, {
+                                Title = optionText,
+                                Callback = function() obj:SetValue(optionVal) end,
+                            })
+                        end
+                        if #menu > 0 then
+                            Window:ShowContextMenu(menu, Vector2.new(button.AbsolutePosition.X, button.AbsolutePosition.Y + button.AbsoluteSize.Y))
+                        end
                     end)
                     RegisterItem(button, itemTitle, obj, { Flag = dropCfg.Flag, Title = itemTitle, Tooltip = dropCfg.Tooltip })
                     table.insert(self._Children, obj)
+                    self:_AppendSearch(itemTitle)
                     return obj
                 end
-                local registered = RegisterItem(wrap, title, group, { Title = title, _TitleLabel = heading, Tooltip = cfg.Tooltip })
+                local registered = RegisterItem(wrap, title, group, { Title = title, _TitleLabel = heading, Tooltip = cfg.Tooltip, Dependency = cfg.Dependency, ContextMenu = cfg.ContextMenu })
                 local baseDestroy = group.Destroy
                 function group:Destroy()
                     for index = #self._Children, 1, -1 do
@@ -7115,7 +7132,7 @@ function Uranium:CreateWindow(config)
                     local result = {}
                     for _, option in ipairs(options) do table.insert(result, optionTitle(option)) end
                     return result
-                end)(), " "), obj, { Flag = cfg.Flag, Title = title, _TitleLabel = heading, Tooltip = cfg.Tooltip })
+                end)(), " "), obj, { Flag = cfg.Flag, Title = title, _TitleLabel = heading, Tooltip = cfg.Tooltip, Dependency = cfg.Dependency, ContextMenu = cfg.ContextMenu })
                 return obj
             end
 
@@ -7202,7 +7219,7 @@ function Uranium:CreateWindow(config)
                     local result = {}
                     for _, option in ipairs(options) do table.insert(result, labelOf(option)) end
                     return result
-                end)(), " "), obj, { Flag = cfg.Flag, Title = title, _TitleLabel = heading, Tooltip = cfg.Tooltip })
+                end)(), " "), obj, { Flag = cfg.Flag, Title = title, _TitleLabel = heading, Tooltip = cfg.Tooltip, Dependency = cfg.Dependency, ContextMenu = cfg.ContextMenu })
                 return obj
             end
 
@@ -7275,6 +7292,7 @@ function Uranium:CreateWindow(config)
                 end)
                 RegisterItem(row, title .. " " .. placeholder, obj, {
                     Flag = cfg.Flag, Title = title, _TitleLabel = heading, Tooltip = cfg.Tooltip,
+                    Dependency = cfg.Dependency, ContextMenu = cfg.ContextMenu,
                 })
                 return obj
             end
@@ -7507,7 +7525,7 @@ function Uranium:CreateWindow(config)
                     end)
                 end
                 refresh()
-                RegisterItem(wrap, title, obj, { Title = title, _TitleLabel = heading, Tooltip = cfg.Tooltip })
+                RegisterItem(wrap, title, obj, { Title = title, _TitleLabel = heading, Tooltip = cfg.Tooltip, Dependency = cfg.Dependency, ContextMenu = cfg.ContextMenu })
                 return obj
             end
 
