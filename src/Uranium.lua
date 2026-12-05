@@ -4141,6 +4141,60 @@ function Uranium:CreateWindow(config)
                         if manager then manager:Add(enter); manager:Add(leave) end
                         return true
                     end
+                    function component:SetDependency(dependency, options)
+                        if self._Destroyed then return nil end
+                        options = options or {}
+                        if self._DependencyConnection then
+                            self._Connections:Remove(self._DependencyConnection, true)
+                            self._DependencyConnection = nil
+                        end
+                        local function evaluate()
+                            if self._Destroyed then return end
+                            local current, expected, valid = nil, options.Value, false
+                            if type(dependency) == "function" then
+                                local ok, result = pcall(dependency, Uranium.StateManager:GetAll(), self)
+                                valid = ok and result == true
+                            elseif type(dependency) == "string" then
+                                current = Uranium.StateManager:Get(dependency)
+                                valid = expected ~= nil and ValuesEqual(current, expected) or (expected == nil and current == true)
+                            elseif type(dependency) == "table" and dependency.GetValue then
+                                local ok, result = pcall(function() return dependency:GetValue() end)
+                                current = result
+                                valid = ok and (expected ~= nil and ValuesEqual(current, expected) or (expected == nil and current == true))
+                            elseif type(dependency) == "table" and dependency.Flag then
+                                current = Uranium.StateManager:Get(dependency.Flag)
+                                expected = dependency.Value
+                                valid = expected ~= nil and ValuesEqual(current, expected) or (expected == nil and current == true)
+                            end
+                            if options.Mode == "Disable" then self:SetDisabled(not valid) else self:SetVisible(valid) end
+                            self._DependencySatisfied = valid
+                        end
+                        if type(dependency) == "table" and dependency.OnChanged then
+                            self._DependencyConnection = dependency:OnChanged(evaluate)
+                        else
+                            local watchedFlag = type(dependency) == "string" and dependency or (type(dependency) == "table" and dependency.Flag or nil)
+                            self._DependencyConnection = Uranium:On("StateChanged", function(flag)
+                                if watchedFlag == nil or watchedFlag == flag then evaluate() end
+                            end)
+                        end
+                        if self._DependencyConnection then self._Connections:Add(self._DependencyConnection) end
+                        evaluate()
+                        return self._DependencyConnection
+                    end
+                    function component:SetContextMenu(items)
+                        if self._Destroyed or type(items) ~= "table" then return false end
+                        if self._ContextConnection then
+                            self._Connections:Remove(self._ContextConnection, true)
+                            self._ContextConnection = nil
+                        end
+                        self._ContextConnection = self._Frame.InputBegan:Connect(function(input)
+                            if input.UserInputType == Enum.UserInputType.MouseButton2 then
+                                self._Window:ShowContextMenu(items, UserInputService:GetMouseLocation())
+                            end
+                        end)
+                        self._Connections:Add(self._ContextConnection)
+                        return true
+                    end
                     function component:Destroy()
                         if self._Destroyed then return end
                         self._Destroyed = true
@@ -4226,6 +4280,8 @@ function Uranium:CreateWindow(config)
                     component._TitleLabel, component._DescriptionLabel = cfg._TitleLabel, cfg._DescriptionLabel
                     if cfgFlag then Uranium.StateManager:Register(cfgFlag, component) end
                     if cfg.Tooltip then component:SetTooltip(cfg.Tooltip) end
+                    if cfg.Dependency then component:SetDependency(cfg.Dependency, cfg.DependencyOptions) end
+                    if cfg.ContextMenu then component:SetContextMenu(cfg.ContextMenu) end
                     Window:_Emit("ComponentAdded", component)
                 end
 
