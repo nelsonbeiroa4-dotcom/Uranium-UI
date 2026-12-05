@@ -139,7 +139,7 @@ end
 local function SerializeFlag(obj)
     local t = obj.Type
     if t == "Toggle" or t == "Slider" or t == "Input" or t == "TextArea" or t == "NumericInput"
-        or t == "SearchBox" or t == "RadioGroup" or t == "SegmentedControl" then
+        or t == "SearchBox" or t == "RadioGroup" or t == "SegmentedControl" or t == "TreeView" then
         return { type = t, value = obj:GetValue() }
     elseif t == "Dropdown" then
         if obj.Multi then
@@ -185,7 +185,7 @@ local function DeserializeFlag(obj, data)
     if type(data) ~= "table" then return end
     local t = obj.Type
     if t == "Toggle" or t == "Slider" or t == "Input" or t == "TextArea" or t == "NumericInput"
-        or t == "SearchBox" or t == "RadioGroup" or t == "SegmentedControl" then
+        or t == "SearchBox" or t == "RadioGroup" or t == "SegmentedControl" or t == "TreeView" then
         obj:SetValue(data.value)
     elseif t == "Dropdown" then
         obj:SetValue(data.value)
