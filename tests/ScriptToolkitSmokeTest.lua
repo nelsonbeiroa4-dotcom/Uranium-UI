@@ -257,7 +257,12 @@ end, function(message)
 end)
 
 if Window then
-    pcall(function() Window:Unload() end)
+    local unloadOk, unloadError = pcall(function() Window:Unload() end)
+    if not unloadOk and ok then
+        ok, failure = false, unloadError
+    elseif ok and not pluginCleaned then
+        ok, failure = false, "Window unload did not execute plugin cleanup"
+    end
 end
 
 if not ok then
