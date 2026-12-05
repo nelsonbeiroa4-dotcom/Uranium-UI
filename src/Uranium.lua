@@ -423,6 +423,27 @@ function Uranium:ApplyTheme(newTheme)
     if newTheme.CardBg and not newTheme.InputBg then
         self.Theme.InputBg = DarkenColor(newTheme.CardBg, 0.78)
     end
+
+    local function resolveFont(value)
+        if typeof(value) == "Font" then return value end
+        if typeof(value) == "EnumItem" and value.EnumType == Enum.Font then
+            return Font.fromEnum(value)
+        end
+        if type(value) == "string" and value ~= "" then
+            local ok, font = pcall(function() return Font.new(value) end)
+            if ok then return font end
+        end
+        return nil
+    end
+    local regular = resolveFont(newTheme.FontRegular or (newTheme.Custom and newTheme.Custom.FontRegular))
+    local medium = resolveFont(newTheme.FontMedium or (newTheme.Custom and newTheme.Custom.FontMedium))
+    local bold = resolveFont(newTheme.FontBold or (newTheme.Custom and newTheme.Custom.FontBold))
+    local all = resolveFont(newTheme.Font or (newTheme.Custom and newTheme.Custom.Font))
+    if regular then self.Fonts.Regular = regular end
+    if medium then self.Fonts.Medium = medium end
+    if bold then self.Fonts.Bold = bold end
+    if all then self.Fonts.Regular, self.Fonts.Medium, self.Fonts.Bold = all, all, all end
+
     self:UpdateTheme()
 end
 
@@ -643,7 +664,11 @@ local function Create(className, props, children)
     local inst = Instance.new(className)
     if props then
         for k, v in pairs(props) do
-            inst[k] = v
+            if k == "TextSize" and type(v) == "number" and Uranium.Theme.TextSizes and Uranium.Theme.TextSizes.Default then
+                inst[k] = Uranium.Theme.TextSizes.Default
+            else
+                inst[k] = v
+            end
         end
     end
     if children then
@@ -673,6 +698,14 @@ end
 
 local function Tween(inst, duration, props, style, direction, channel)
     if not inst or not inst.Parent then return nil end
+    local animationConfig = Uranium.Theme.Animations or {}
+    if animationConfig.Enabled == false then
+        for property, value in pairs(props) do inst[property] = value end
+        return nil
+    end
+    if type(animationConfig.Speed) == "number" and animationConfig.Speed > 0 then
+        duration = (duration or 0.18) / animationConfig.Speed
+    end
     local bucket = ActiveTweens[inst]
     if not bucket then
         bucket = {}
@@ -725,8 +758,9 @@ local function GetContrastColor(bg)
 end
 
 local function AddCorner(parent, radius)
+    local configuredRadius = Uranium.Theme.CornerRadii and Uranium.Theme.CornerRadii.Default
     return Create("UICorner", {
-        CornerRadius = UDim.new(0, radius or 10),
+        CornerRadius = UDim.new(0, configuredRadius or radius or 10),
         Parent = parent,
     })
 end
