@@ -367,6 +367,7 @@ Uranium.Locales = { en = {} }
 Uranium.Locale = "en"
 Uranium._NotificationHistory = {}
 Uranium._ActiveNotifications = {}
+Uranium._NextNotificationId = 0
 
 function Uranium:RegisterComponent(name, factory)
     assert(type(name) == "string" and name ~= "", "Component name must be a non-empty string")
@@ -1432,8 +1433,9 @@ function Uranium:Notify(config)
     })
     AddCorner(progress, 2)
 
+    self._NextNotificationId = (self._NextNotificationId or 0) + 1
     local record = {
-        Id = tostring(os.time()) .. "_" .. tostring(#self._NotificationHistory + 1),
+        Id = tostring(os.time()) .. "_" .. tostring(self._NextNotificationId),
         Title = tostring(title),
         Content = tostring(content),
         Type = tostring(nType),
@@ -1475,6 +1477,7 @@ function Uranium:Notify(config)
     function handle:SetProgress(value)
         if self.Dismissed then return false end
         local amount = math.clamp(tonumber(value) or 0, 0, 1)
+        progress.Visible = true
         progress.Size = UDim2.new(amount, 0, 1, 0)
         progress.BackgroundTransparency = 0.25
         return true
