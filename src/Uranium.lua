@@ -2889,10 +2889,14 @@ function Uranium:CreateWindow(config)
         if self._Unloaded or type(items) ~= "table" then return nil end
         if self._ContextMenu and self._ContextMenu.Destroy then self._ContextMenu:Destroy() end
         local point = typeof(position) == "Vector2" and position or UserInputService:GetMouseLocation()
+        local camera = workspace.CurrentCamera
+        local viewport = camera and camera.ViewportSize or Vector2.new(1280, 720)
         local menuHeight = math.max(38, (#items * 31) + 10)
+        local menuX = math.clamp(point.X, 4, math.max(4, viewport.X - 200))
+        local menuY = math.clamp(point.Y, 4, math.max(4, viewport.Y - menuHeight - 4))
         local menu = Create("Frame", {
             Name = "UraniumContextMenu", BackgroundColor3 = Uranium.Theme.CardBg,
-            Position = UDim2.fromOffset(point.X, point.Y), Size = UDim2.fromOffset(196, menuHeight),
+            Position = UDim2.fromOffset(menuX, menuY), Size = UDim2.fromOffset(196, menuHeight),
             ZIndex = 240, Parent = ScreenGui,
         })
         AddCorner(menu, 10)
@@ -7408,7 +7412,7 @@ function Uranium:CreateWindow(config)
                     Create("UIListLayout", { Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder }),
                 })
                 local emptyLabel = Create("TextLabel", {
-                    BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 28),
+                    BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 28), LayoutOrder = 0,
                     Text = cfg.EmptyText or "No entries found", FontFace = Uranium.Fonts.Regular,
                     TextColor3 = Uranium.Theme.TextMuted, TextSize = 11,
                     TextXAlignment = Enum.TextXAlignment.Center, Visible = false,
@@ -7840,7 +7844,8 @@ function Uranium:CreateWindow(config)
                 function obj:SetMaxEntries(value)
                     maxEntries = math.clamp(tonumber(value) or maxEntries, 10, 500)
                     while #entries > maxEntries do table.remove(entries, 1) end
-                    local copy = table.clone(entries)
+                    local copy = {}
+                    for index, entry in ipairs(entries) do copy[index] = table.clone(entry) end
                     self:Clear()
                     for _, entry in ipairs(copy) do self:Append(entry.Message, entry.Level) end
                 end
