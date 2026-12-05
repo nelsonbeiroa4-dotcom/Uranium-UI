@@ -5934,8 +5934,20 @@ function Uranium:CreateWindow(config)
                 if cfg.AspectRatio then
                     local ratio = tonumber(cfg.AspectRatio)
                     if ratio and ratio > 0 then
-                        image.Size = UDim2.new(1, 0, 0, math.max(32, math.floor((image.AbsoluteSize.X > 0 and image.AbsoluteSize.X or 300) / ratio)))
+                        Create("UIAspectRatioConstraint", {
+                            AspectRatio = ratio,
+                            DominantAxis = Enum.DominantAxis.Width,
+                            Parent = image,
+                        })
                     end
+                end
+                if cfg.HoverEffect then
+                    image.MouseEnter:Connect(function()
+                        Tween(image, 0.14, { BackgroundTransparency = 0.08 })
+                    end)
+                    image.MouseLeave:Connect(function()
+                        Tween(image, 0.14, { BackgroundTransparency = 0.25 })
+                    end)
                 end
                 local obj = { Type = buttonMode and "ImageButton" or "Image", Value = asset }
                 function obj:SetImage(nextImage)
