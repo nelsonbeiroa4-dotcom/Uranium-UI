@@ -21,7 +21,7 @@ if GlobalEnv.__URANIUM_ACTIVE and type(GlobalEnv.__URANIUM_ACTIVE.Unload) == "fu
 end
 
 local Uranium = {
-    Version = "2.5.2",
+    Version = "2.6.0",
     Flags = {},
     _ThemeBindings = {},
     Theme = {
@@ -507,7 +507,7 @@ local function EnsureFallbackIcons()
     -- Fallback is pinned as well; icons remain available if LucideDirect fails.
     local sources = {
         "https://raw.githubusercontent.com/dawid-scripts/Fluent/78ba067d6f927fe45557c79da05853331b89480e/src/Icons.lua",
-        "https://raw.githubusercontent.com/Footagesus/Icons/HEAD/lucide/dist/Icons.lua",
+        
     }
 
     for _, url in ipairs(sources) do
@@ -515,6 +515,8 @@ local function EnsureFallbackIcons()
         if type(res) == "table" then
             if type(res.Assets) == "table" then
                 RegisterIconMap(res.Assets)
+            elseif type(res.assets) == "table" then
+                RegisterIconMap(res.assets)
             elseif type(res.Icons) == "table" then
                 RegisterIconMap(res.Icons)
             elseif type(res.icons) == "table" then
@@ -5631,7 +5633,7 @@ function Uranium:CreateWindow(config)
                 cfg = cfg or {}
                 local title = cfg.Title or "Number"
                 local minimum = tonumber(cfg.Min) or 0
-                local maximum = tonumber(cfg.Max) or 100
+                local maximum = math.max(tonumber(cfg.Max) or 100, minimum)
                 local step = math.abs(tonumber(cfg.Step) or 1)
                 local decimals = math.clamp(tonumber(cfg.Decimals) or 0, 0, 6)
                 local suffix = tostring(cfg.Suffix or "")
@@ -5694,7 +5696,11 @@ function Uranium:CreateWindow(config)
                 minus.MouseButton1Click:Connect(function() obj:SetValue(value - step) end)
                 plus.MouseButton1Click:Connect(function() obj:SetValue(value + step) end)
                 field.FocusLost:Connect(function()
-                    local parsed = tonumber((field.Text:gsub(suffix .. "$", "")))
+                    local rawText = field.Text
+                    if suffix ~= "" and string.sub(rawText, -#suffix) == suffix then
+                        rawText = string.sub(rawText, 1, #rawText - #suffix)
+                    end
+                    local parsed = tonumber(rawText)
                     if parsed then obj:SetValue(parsed) else field.Text = tostring(value) .. suffix end
                 end)
                 RegisterItem(row, title, obj, { Flag = cfg.Flag, Title = title, _TitleLabel = titleLabel, Tooltip = cfg.Tooltip })
