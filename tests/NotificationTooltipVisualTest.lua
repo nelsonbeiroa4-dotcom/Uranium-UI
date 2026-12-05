@@ -46,7 +46,7 @@ TooltipSection:AddToggle({
     },
 })
 
-TooltipSection:AddInput({
+TooltipSection:AddTextArea({
     Title = "Notes",
     Placeholder = "Write a note...",
     Default = "Example notes",
