@@ -243,6 +243,7 @@ local ok, failure = xpcall(function()
         Actions = { { Title = "Dismiss", Callback = function(handle) handle:Dismiss() end } },
     })
     assert(notification and notification.Dismiss, "Notification handle missing")
+    assert(notification.Frame and notification.Frame:IsA("CanvasGroup"), "Notification should fade as one CanvasGroup")
     notification:Update("Updated notification")
     notification:SetProgress(0.5)
     notification:Dismiss()
