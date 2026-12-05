@@ -9,7 +9,8 @@ local SaveManager = {
     Library = nil,
     Folder = "Uranium/Configs",
     Ignore = {},
-    _Version = 2,
+    _Version = 3,
+    Migrations = {},
 }
 
 -- ============================================================================
@@ -51,6 +52,56 @@ function SaveManager:SetLibrary(lib)
     self.Library = lib
 end
 
+function SaveManager:RegisterMigration(fromVersion, migrator)
+    local version = tonumber(fromVersion)
+    assert(version and version >= 1, "Migration version must be a positive number")
+    assert(type(migrator) == "function", "Migration callback must be a function")
+    self.Migrations[version] = migrator
+end
+
+function SaveManager:MigratePayload(payload)
+    if type(payload) ~= "table" then return false, "Invalid config payload" end
+    payload.flags = type(payload.flags) == "table" and payload.flags or {}
+    local version = math.max(1, tonumber(payload.version) or 1)
+    if version > self._Version then
+        return false, "Config was created by a newer SaveManager version"
+    end
+    local migrated = 0
+    while version < self._Version do
+        local migrator = self.Migrations[version]
+        if migrator then
+            local ok, result = pcall(migrator, payload)
+            if not ok then
+                return false, "Migration from version " .. tostring(version) .. " failed: " .. tostring(result)
+            end
+            if type(result) == "table" then payload = result end
+        end
+        version += 1
+        payload.version = version
+        migrated += 1
+    end
+    return true, payload, migrated
+end
+
+SaveManager:RegisterMigration(1, function(payload)
+    payload.flags = type(payload.flags) == "table" and payload.flags or {}
+    if type(payload.settings) == "table" then
+        for key, value in pairs(payload.settings) do
+            if payload.flags[key] == nil then payload.flags[key] = value end
+        end
+        payload.settings = nil
+    end
+    return payload
+end)
+
+SaveManager:RegisterMigration(2, function(payload)
+    payload.flags = type(payload.flags) == "table" and payload.flags or {}
+    for _, entry in pairs(payload.flags) do
+        if type(entry) == "table" and entry.type == "Textbox" then entry.type = "Input" end
+    end
+    return payload
+end)
+
 function SaveManager:SetFolder(folder)
     self.Folder = folder or "Uranium/Configs"
     self:_EnsureFolders()
@@ -87,7 +138,8 @@ end
 -- ============================================================================
 local function SerializeFlag(obj)
     local t = obj.Type
-    if t == "Toggle" or t == "Slider" or t == "Input" or t == "TextArea" or t == "NumericInput" then
+    if t == "Toggle" or t == "Slider" or t == "Input" or t == "TextArea" or t == "NumericInput"
+        or t == "SearchBox" or t == "RadioGroup" or t == "SegmentedControl" then
         return { type = t, value = obj:GetValue() }
     elseif t == "Dropdown" then
         if obj.Multi then
@@ -132,7 +184,8 @@ end
 local function DeserializeFlag(obj, data)
     if type(data) ~= "table" then return end
     local t = obj.Type
-    if t == "Toggle" or t == "Slider" or t == "Input" or t == "TextArea" or t == "NumericInput" then
+    if t == "Toggle" or t == "Slider" or t == "Input" or t == "TextArea" or t == "NumericInput"
+        or t == "SearchBox" or t == "RadioGroup" or t == "SegmentedControl" then
         obj:SetValue(data.value)
     elseif t == "Dropdown" then
         obj:SetValue(data.value)
@@ -181,6 +234,10 @@ function SaveManager:ImportJSON(jsonStr)
         return false, "Invalid Uranium config string"
     end
 
+    local migrated, migratedPayload, migrationCount = self:MigratePayload(decoded)
+    if not migrated then return false, migratedPayload end
+    decoded = migratedPayload
+
     local applied = 0
     for flagName, data in pairs(decoded.flags) do
         if not self.Ignore[flagName] then
@@ -192,7 +249,8 @@ function SaveManager:ImportJSON(jsonStr)
         end
     end
 
-    return true, string.format("Imported %d settings", applied)
+    local suffix = migrationCount and migrationCount > 0 and ("; upgraded config through version " .. tostring(self._Version)) or ""
+    return true, string.format("Imported %d settings%s", applied, suffix)
 end
 
 -- ============================================================================
