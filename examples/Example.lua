@@ -4,7 +4,7 @@ local HttpService = game:GetService("HttpService")
 local TeleportService = game:GetService("TeleportService")
 local StatsService = game:GetService("Stats")
 
-local repo = "https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/feature/script-toolkit-v2.7/src/"
+local repo = "https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/main/src/"
 local bust = "?v=" .. tostring(os.time())
 
 local function LoadModule(file)
