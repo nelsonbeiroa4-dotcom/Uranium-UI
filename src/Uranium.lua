@@ -6515,13 +6515,19 @@ function Uranium:CreateWindow(config)
                     Uranium:_BindTheme(fill, "BackgroundColor3", "Accent")
                 end
 
-                local ProgObj = {}
+                local ProgObj = { Type = "Progress", Value = val }
                 function ProgObj:SetValue(newVal, newMax)
+                    local number = tonumber(newVal)
+                    if not number then return false end
+                    local previous = val
                     if newMax then max = newMax end
-                    val = math.clamp(newVal, 0, max)
+                    val = math.clamp(number, 0, max)
+                    ProgObj.Value = val
                     Tween(fill, 0.2, { Size = UDim2.new(val / math.max(max, 1), 0, 1, 0) })
                     rightLbl.Text = tostring(RoundNumber(val, 1)) .. suffix
+                    return previous ~= val
                 end
+                function ProgObj:GetValue() return val end
 
                 RegisterItem(frame, title, ProgObj, { Title = title, _TitleLabel = pTitle })
                 return ProgObj
