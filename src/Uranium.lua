@@ -685,6 +685,12 @@ function Uranium:ApplyTheme(newTheme)
             return Font.fromEnum(value)
         end
         if type(value) == "string" and value ~= "" then
+            local enumName = value:gsub("^Enum%.Font%.", "")
+            local enumFont = Enum.Font[enumName]
+            if enumFont then
+                local ok, font = pcall(function() return Font.fromEnum(enumFont) end)
+                if ok then return font end
+            end
             local ok, font = pcall(function() return Font.new(value) end)
             if ok then return font end
         end
