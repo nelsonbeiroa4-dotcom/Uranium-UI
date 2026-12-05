@@ -176,6 +176,17 @@ function Uranium:SafeCallback(label, callback, ...)
     return true, table.unpack(result, 2, result.n)
 end
 
+local function CloneStateValue(value, depth)
+    if type(value) ~= "table" then return value end
+    depth = depth or 0
+    if depth > 8 then return value end
+    local copy = {}
+    for key, child in pairs(value) do
+        copy[key] = CloneStateValue(child, depth + 1)
+    end
+    return copy
+end
+
 local function ValuesEqual(a, b, depth)
     if a == b then return true end
     if type(a) ~= "table" or type(b) ~= "table" then return false end
@@ -204,14 +215,14 @@ function Uranium.StateManager:Register(flag, control)
     end
     self.Controls[flag] = control
     local value = control.GetValue and control:GetValue() or control.Value
-    self.Values[flag] = value
+    self.Values[flag] = CloneStateValue(value)
     return true
 end
 
 function Uranium.StateManager:Sync(flag, value, source)
     if type(flag) ~= "string" or flag == "" then return false end
-    local previous = self.Values[flag]
-    self.Values[flag] = value
+    local previous = CloneStateValue(self.Values[flag])
+    self.Values[flag] = CloneStateValue(value)
     if not ValuesEqual(previous, value) then
         Uranium:Emit("StateChanged", flag, value, previous, source)
     end
@@ -228,7 +239,7 @@ function Uranium.StateManager:Get(flag)
             self.Values[flag] = value
         end
     end
-    return self.Values[flag]
+    return CloneStateValue(self.Values[flag])
 end
 
 function Uranium.StateManager:Set(flag, value)
@@ -259,7 +270,7 @@ function Uranium.StateManager:Unregister(flag, control)
 end
 
 function Uranium.StateManager:GetAll()
-    return table.clone(self.Values)
+    return CloneStateValue(self.Values)
 end
 
 local function DisposeResource(resource)
