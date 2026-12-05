@@ -4,7 +4,7 @@ local HttpService = game:GetService("HttpService")
 local TeleportService = game:GetService("TeleportService")
 local StatsService = game:GetService("Stats")
 
-local repo = "https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/main/src/"
+local repo = "https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/feature/core-api-upgrade/src/"
 local bust = "?v=" .. tostring(os.time())
 
 local function LoadModule(file)
@@ -332,7 +332,7 @@ QuickSection:AddButton({
     Icon = "bell",
     Style = "Primary",
     Callback = function()
-        Uranium:Notify({ Title = "Uranium v2.4", Content = "Everything is working correctly.", Type = "Success", Duration = 3 })
+        Uranium:Notify({ Title = "Uranium v2.6.0", Content = "Everything is working correctly.", Type = "Success", Duration = 3 })
     end,
 })
 
@@ -344,7 +344,7 @@ local PerfSection = DashboardTab:AddSection({
 })
 PerfSection:AddProgress({ Title = "Script Efficiency", Value = 94, Max = 100, Suffix = "%" })
 PerfSection:AddParagraph({
-    Title = "Uranium v2.4",
+    Title = "Uranium v2.6.0",
     Content = "Click the 3 dots on any top-level card to open its actions, or hold right-click outside the UI to move the camera.",
 })
 
@@ -420,7 +420,7 @@ if Watermark then
     pcall(function()
         Watermark:SetLibrary(Uranium)
         Watermark:Create({
-            Title = "Uranium v2.4",
+            Title = "Uranium v2.6.0",
             Logo = "rbxassetid://86109037385872",
             ShowFPS = true,
             ShowPing = true,
@@ -452,6 +452,81 @@ if KeybindList then
         })
     end)
 end
+
+-- ============================================================================
+-- CORE API / LIFECYCLE DEMO
+-- ============================================================================
+local AdvancedSec = SettingsTab:AddSection({
+    Title = "Core API",
+    Subtitle = "New controls, state events and lifecycle helpers",
+    Icon = "layers",
+    Side = "Full",
+})
+
+local Notes = AdvancedSec:AddTextArea({
+    Title = "Session Notes",
+    Description = "A multiline input with a live character counter.",
+    Placeholder = "Write a short note...",
+    Default = "Uranium UI",
+    MaxCharacters = 180,
+    CharacterCounter = true,
+    Flag = "DemoNotes",
+    Tooltip = { Text = "Saved in the current config", Position = "Top", Delay = 0.3 },
+})
+
+AdvancedSec:AddImage({
+    Title = "Uranium",
+    Image = "rbxassetid://86109037385872",
+    Height = 72,
+    AspectRatio = 1,
+    HoverEffect = true,
+})
+
+local Amount = AdvancedSec:AddNumericInput({
+    Title = "Test Amount",
+    Min = 0,
+    Max = 500,
+    Step = 5,
+    Decimals = 0,
+    Default = 25,
+    Suffix = " units",
+    Flag = "DemoAmount",
+    Callback = function(value) print("Numeric value:", value) end,
+})
+
+local AdvancedFoldout = AdvancedSec:AddCollapsible({
+    Title = "Dynamic controls",
+    Icon = "sliders-horizontal",
+    DefaultExpanded = false,
+})
+AdvancedFoldout:AddLabel("This content can be expanded without changing the existing Bento layout.")
+AdvancedFoldout:AddButton({
+    Title = "Show confirmation",
+    Callback = function()
+        Window:CreateDialog({
+            Title = "Uranium Dialog",
+            Description = "The dialog uses the current theme and can run custom callbacks.",
+            Buttons = {
+                { Title = "Continue", Primary = true, Callback = function() print("Dialog confirmed") end },
+                { Title = "Cancel", Callback = function() print("Dialog cancelled") end },
+            },
+        })
+    end,
+})
+
+local stateConnection = Uranium:On("StateChanged", function(flag, value, previous)
+    print("[Uranium State]", flag, value, previous)
+end)
+
+local tabConnection = Window:On("TabChanged", function(newTab, previousTab)
+    print("[Uranium Tab]", newTab and newTab._Name, previousTab and previousTab._Name)
+end)
+
+Window:OnUnload(function()
+    if stateConnection then stateConnection:Disconnect() end
+    if tabConnection then tabConnection:Disconnect() end
+    print("[Uranium] Window resources released")
+end)
 
 UiSec:AddButton({
     Title = "Unload Uranium UI",
