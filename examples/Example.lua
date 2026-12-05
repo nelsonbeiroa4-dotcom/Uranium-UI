@@ -517,7 +517,8 @@ local ToolkitSec = SettingsTab:AddSection({
     Side = "Full",
 })
 
-local MasterSwitch = ToolkitSec:AddToggle({
+local MasterSwitch
+MasterSwitch = ToolkitSec:AddToggle({
     Title = "Enable advanced options",
     Description = "Controls the dependent settings below",
     Default = true,
@@ -745,6 +746,7 @@ Window:LoadPlugin("ExampleScriptPlugin", {
             local control = { Type = "CustomAction", Value = false }
             local clickConnection = button.MouseButton1Click:Connect(function()
                 control.Value = not control.Value
+                button.Text = tostring(config.Title or "Custom script action") .. (control.Value and " [ON]" or " [OFF]")
                 if config.Callback then library:SafeCallback("Custom ScriptAction", config.Callback, control.Value) end
             end)
             control._Connections = library:CreateConnectionManager()
