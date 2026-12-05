@@ -5663,11 +5663,14 @@ function Uranium:CreateWindow(config)
                 Uranium:_BindTheme(box, "TextColor3", "TextPrimary")
 
                 local InputObj = { Type = "Input", Value = value }
+                local programmaticInputUpdate = false
 
                 function InputObj:SetValue(v, silent)
                     value = tostring(v or "")
                     InputObj.Value = value
+                    programmaticInputUpdate = true
                     box.Text = value
+                    programmaticInputUpdate = false
                     if not silent and callback then
                         task.spawn(function() Uranium:SafeCallback("Control", callback, value) end)
                     end
@@ -5699,6 +5702,7 @@ function Uranium:CreateWindow(config)
 
                 if not finished then
                     box:GetPropertyChangedSignal("Text"):Connect(function()
+                        if programmaticInputUpdate then return end
                         local txt = box.Text
                         if numeric then
                             local clean = txt:gsub("[^%d%.%-]", "")
