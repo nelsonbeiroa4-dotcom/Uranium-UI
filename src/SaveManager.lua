@@ -48,6 +48,131 @@ function SaveManager:_SettingsDir()
     return NormalizePath(self.Folder) .. "/settings"
 end
 
+function SaveManager:_EnsureDirectory(path)
+    if type(makefolder) ~= "function" or type(isfolder) ~= "function" then return false end
+    local normalized = NormalizePath(path)
+    local current = ""
+    for _, part in ipairs(string.split(normalized, "/")) do
+        if part ~= "" then
+            current = current == "" and part or (current .. "/" .. part)
+            if not isfolder(current) then
+                local ok = pcall(makefolder, current)
+                if not ok then return false end
+            end
+        end
+    end
+    return true
+end
+
+function SaveManager:_HistoryDir(name)
+    return self:_SettingsDir() .. "/history/" .. tostring(name or "")
+end
+
+function SaveManager:CreateSnapshot(name, raw)
+    if not HasFS() then return false, "Filesystem API unavailable" end
+    name = tostring(name or ""):gsub("[^%w%-%_ ]", ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if name == "" then return false, "Invalid profile name" end
+    local folder = self:_HistoryDir(name)
+    if not self:_EnsureDirectory(folder) then return false, "Could not create history folder" end
+    local snapshotId = os.date("%Y%m%d_%H%M%S") .. "_" .. tostring(math.random(1000, 9999))
+    local path = folder .. "/" .. snapshotId .. ".json"
+    local payload = raw or self:ExportJSON()
+    local ok, err = pcall(writefile, path, payload)
+    return ok, ok and snapshotId or tostring(err)
+end
+
+function SaveManager:GetHistory(name)
+    local history = {}
+    if not HasFS() then return history end
+    local folder = self:_HistoryDir(name)
+    if not isfolder(folder) then return history end
+    local ok, files = pcall(listfiles, folder)
+    if not ok or type(files) ~= "table" then return history end
+    for _, file in ipairs(files) do
+        local normalized = NormalizePath(file)
+        local id = normalized:match("([^/]+)%.json$")
+        if id then table.insert(history, id) end
+    end
+    table.sort(history, function(a, b) return a > b end)
+    return history
+end
+
+function SaveManager:RestoreHistory(name, snapshotId)
+    if not HasFS() then return false, "Filesystem API unavailable" end
+    name = tostring(name or ""):gsub("[^%w%-%_ ]", "")
+    snapshotId = tostring(snapshotId or ""):gsub("[^%w%-%_]", "")
+    if name == "" or snapshotId == "" then return false, "Invalid profile or snapshot" end
+    local path = self:_HistoryDir(name) .. "/" .. snapshotId .. ".json"
+    if not isfile(path) then return false, "Snapshot not found" end
+    local ok, raw = pcall(readfile, path)
+    if not ok then return false, "Could not read snapshot" end
+    local settingsPath = self:_SettingsDir() .. "/" .. name .. ".json"
+    if isfile(settingsPath) then
+        local currentOk, current = pcall(readfile, settingsPath)
+        if currentOk and current then self:CreateSnapshot(name, current) end
+    end
+    local writeOk = pcall(writefile, settingsPath, raw)
+    if not writeOk then return false, "Could not restore snapshot file" end
+    return self:ImportJSON(raw)
+end
+
+function SaveManager:CompareJSON(firstJson, secondJson)
+    local okA, first = pcall(HttpService.JSONDecode, HttpService, tostring(firstJson or ""))
+    local okB, second = pcall(HttpService.JSONDecode, HttpService, tostring(secondJson or ""))
+    if not okA or not okB or type(first) ~= "table" or type(second) ~= "table" then
+        return false, "Invalid config JSON"
+    end
+    first.flags = type(first.flags) == "table" and first.flags or {}
+    second.flags = type(second.flags) == "table" and second.flags or {}
+    local diff = { Added = {}, Removed = {}, Changed = {} }
+    for flag, value in pairs(second.flags) do
+        if first.flags[flag] == nil then
+            table.insert(diff.Added, flag)
+        elseif HttpService:JSONEncode(first.flags[flag]) ~= HttpService:JSONEncode(value) then
+            table.insert(diff.Changed, flag)
+        end
+    end
+    for flag in pairs(first.flags) do
+        if second.flags[flag] == nil then table.insert(diff.Removed, flag) end
+    end
+    table.sort(diff.Added); table.sort(diff.Removed); table.sort(diff.Changed)
+    return true, diff
+end
+
+function SaveManager:CompareConfigs(firstName, secondName)
+    if not HasFS() then return false, "Filesystem API unavailable" end
+    local firstPath = self:_SettingsDir() .. "/" .. tostring(firstName or "") .. ".json"
+    local secondPath = self:_SettingsDir() .. "/" .. tostring(secondName or "") .. ".json"
+    if not isfile(firstPath) or not isfile(secondPath) then return false, "Config not found" end
+    local okA, first = pcall(readfile, firstPath)
+    local okB, second = pcall(readfile, secondPath)
+    if not okA or not okB then return false, "Could not read config files" end
+    return self:CompareJSON(first, second)
+end
+
+function SaveManager:StartAutosave(interval, name, window, onSave)
+    if not HasFS() then return nil, "Filesystem API unavailable" end
+    local seconds = math.max(5, tonumber(interval) or 60)
+    local handle = { Running = true, Interval = seconds, Name = name or "autosave" }
+    function handle:Stop()
+        self.Running = false
+    end
+    task.spawn(function()
+        while handle.Running do
+            task.wait(seconds)
+            if not handle.Running then break end
+            local ok, message = SaveManager:Save(handle.Name)
+            if type(onSave) == "function" then
+                pcall(onSave, ok, message)
+            end
+        end
+    end)
+    if window and type(window.OnUnload) == "function" then
+        window:OnUnload(function() handle:Stop() end)
+    end
+    return handle
+end
+
 function SaveManager:SetLibrary(lib)
     self.Library = lib
 end
@@ -278,6 +403,12 @@ function SaveManager:Save(name)
     if name == "" then return false, "Enter a valid config name" end
     self:_EnsureFolders()
     local path = self:_SettingsDir() .. "/" .. name .. ".json"
+    if isfile(path) then
+        local previousOk, previous = pcall(readfile, path)
+        if previousOk and type(previous) == "string" then
+            self:CreateSnapshot(name, previous)
+        end
+    end
     local ok, err = pcall(writefile, path, self:ExportJSON())
     return ok, ok and ("Saved config '" .. name .. "'") or tostring(err)
 end
