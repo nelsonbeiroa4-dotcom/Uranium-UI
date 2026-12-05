@@ -427,6 +427,7 @@ Uranium:DismissAllNotifications()
 
 ```lua
 -- Save() automatically snapshots an existing profile before overwriting it.
+SaveManager:SetHistoryLimit(20) -- Keep at most 20 snapshots per profile.
 SaveManager:Save("main")
 
 local versions = SaveManager:GetHistory("main")
@@ -548,7 +549,7 @@ tests/
 - The current core remains a single distributable `Uranium.lua`; the addon files remain separate.
 - Stepper and KeyPicker are convenience aliases for NumericInput and Keybind.
 - Groupbox/Tabbox, command palette, contexts and data controls are designed for script options, actions and script-managed records.
-- SaveManager v3 adds built-in config migrations, version snapshots, profile comparison and opt-in autosave.
+- SaveManager v3 adds built-in config migrations, capped version snapshots (20 by default), profile comparison and opt-in autosave.
 - Advanced plugins are registered as local tables and are unloaded with their connections; no plugin source is automatically fetched by the plugin manager.
 - `SetTooltip` creates a contextual tooltip for table-backed controls.
 - Responsive scaling and compact-column behavior were already present; the new options make them configurable.
