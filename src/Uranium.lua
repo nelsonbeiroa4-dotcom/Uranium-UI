@@ -1322,13 +1322,14 @@ function Uranium:Notify(config)
 
     local accent = ResolveAccent(Uranium.Theme)
 
-    local toast = Create("Frame", {
+    local toast = Create("CanvasGroup", {
         Name = "Toast",
         BackgroundColor3 = Uranium.Theme.CardBg,
         Size = UDim2.new(1, 0, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
         ClipsDescendants = true,
         BackgroundTransparency = 1,
+        GroupTransparency = 0,
         ZIndex = 101,
         Parent = holder,
     })
@@ -1465,15 +1466,9 @@ function Uranium:Notify(config)
         self._ActiveNotifications[handle.Id] = nil
         if not toast or not toast.Parent then return end
         local fadeOutDur = 0.2
-        Tween(toast, fadeOutDur, { BackgroundTransparency = 1 })
-        Tween(stroke, fadeOutDur, { Transparency = 1 })
-        Tween(accentBar, fadeOutDur, { BackgroundTransparency = 1 })
-        Tween(iconBadge, fadeOutDur, { BackgroundTransparency = 1 })
-        Tween(iconBadgeStroke, fadeOutDur, { Transparency = 1 })
-        Tween(iconImg, fadeOutDur, { ImageTransparency = 1 })
-        Tween(titleLbl, fadeOutDur, { TextTransparency = 1 })
-        Tween(contentLbl, fadeOutDur, { TextTransparency = 1 })
-        Tween(progress, fadeOutDur, { BackgroundTransparency = 1 })
+        -- Fade the CanvasGroup as one composited layer so the card, icon and
+        -- every text label disappear together.
+        Tween(toast, fadeOutDur, { GroupTransparency = 1 })
         task.delay(fadeOutDur + 0.03, function()
             if toast and toast.Parent then toast:Destroy() end
         end)
@@ -4577,17 +4572,75 @@ function Uranium:CreateWindow(config)
                             local generation = self._TooltipGeneration
                             task.delay(tooltipDelay, function()
                                 if self._Destroyed or not target.Parent or generation ~= self._TooltipGeneration then return end
-                                local x = target.AbsolutePosition.X + (target.AbsoluteSize.X - tip.AbsoluteSize.X) / 2
-                                local y = target.AbsolutePosition.Y - tip.AbsoluteSize.Y - 7
-                                if tooltipPosition == "Bottom" then y = target.AbsolutePosition.Y + target.AbsoluteSize.Y + 7
-                                elseif tooltipPosition == "Left" then
-                                    x = target.AbsolutePosition.X - tip.AbsoluteSize.X - 7
-                                    y = target.AbsolutePosition.Y + (target.AbsoluteSize.Y - tip.AbsoluteSize.Y) / 2
-                                elseif tooltipPosition == "Right" then
-                                    x = target.AbsolutePosition.X + target.AbsoluteSize.X + 7
-                                    y = target.AbsolutePosition.Y + (target.AbsoluteSize.Y - tip.AbsoluteSize.Y) / 2
+                                local targetPosition = target.AbsolutePosition
+                                local targetSize = target.AbsoluteSize
+                                local tooltipSize = tip.AbsoluteSize
+                                local windowPosition = MainFrame.AbsolutePosition
+                                local windowSize = MainFrame.AbsoluteSize
+                                local margin = 8
+
+                                -- Keep the tooltip inside the actual Uranium window,
+                                -- not merely inside the screen.
+                                local minX = windowPosition.X + margin
+                                local minY = windowPosition.Y + margin
+                                local maxX = math.max(minX, windowPosition.X + windowSize.X - tooltipSize.X - margin)
+                                local maxY = math.max(minY, windowPosition.Y + windowSize.Y - tooltipSize.Y - margin)
+
+                                local function getPosition(side)
+                                    local x = targetPosition.X + (targetSize.X - tooltipSize.X) / 2
+                                    local y = targetPosition.Y - tooltipSize.Y - 7
+
+                                    if side == "Bottom" then
+                                        y = targetPosition.Y + targetSize.Y + 7
+                                    elseif side == "Left" then
+                                        x = targetPosition.X - tooltipSize.X - 7
+                                        y = targetPosition.Y + (targetSize.Y - tooltipSize.Y) / 2
+                                    elseif side == "Right" then
+                                        x = targetPosition.X + targetSize.X + 7
+                                        y = targetPosition.Y + (targetSize.Y - tooltipSize.Y) / 2
+                                    end
+
+                                    return x, y
                                 end
-                                tip.Position = UDim2.fromOffset(math.max(4, x), math.max(4, y))
+
+                                local opposite = {
+                                    Top = "Bottom",
+                                    Bottom = "Top",
+                                    Left = "Right",
+                                    Right = "Left",
+                                }
+                                local sides = {
+                                    tooltipPosition,
+                                    opposite[tooltipPosition],
+                                    "Top",
+                                    "Bottom",
+                                    "Left",
+                                    "Right",
+                                }
+                                local tried = {}
+                                local x, y
+                                local placed = false
+
+                                for _, side in ipairs(sides) do
+                                    if side and not tried[side] then
+                                        tried[side] = true
+                                        local candidateX, candidateY = getPosition(side)
+                                        if candidateY >= minY and candidateY <= maxY then
+                                            x = math.clamp(candidateX, minX, maxX)
+                                            y = candidateY
+                                            placed = true
+                                            break
+                                        end
+                                    end
+                                end
+
+                                if not placed then
+                                    local candidateX, candidateY = getPosition(tooltipPosition)
+                                    x = math.clamp(candidateX, minX, maxX)
+                                    y = math.clamp(candidateY, minY, maxY)
+                                end
+
+                                tip.Position = UDim2.fromOffset(x, y)
                                 tip.Visible = true
                                 if tooltipDuration > 0 then
                                     task.delay(tooltipDuration, function()
