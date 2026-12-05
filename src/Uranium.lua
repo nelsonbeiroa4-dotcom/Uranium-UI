@@ -1324,10 +1324,8 @@ function Uranium:Notify(config)
 
     local toast = Create("CanvasGroup", {
         Name = "Toast",
-        BackgroundColor3 = Uranium.Theme.CardBg,
-        BackgroundTransparency = 0,
-        BorderSizePixel = 1,
-        BorderColor3 = Uranium.Theme.CardStroke,
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
         Size = UDim2.new(1, 0, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
         ClipsDescendants = true,
@@ -1337,6 +1335,34 @@ function Uranium:Notify(config)
     })
     AddCorner(toast, 12)
 
+    -- The outline is a real descendant Frame, not a UIStroke or the
+    -- CanvasGroup's own border. CanvasGroup therefore composites it with
+    -- the rest of the toast during both the enter and exit fades.
+    local toastBorder = Create("Frame", {
+        Name = "ToastBorder",
+        BackgroundColor3 = Uranium.Theme.CardStroke,
+        BackgroundTransparency = 0,
+        BorderSizePixel = 0,
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        ZIndex = 101,
+        Parent = toast,
+    })
+    AddCorner(toastBorder, 12)
+
+    local toastSurface = Create("Frame", {
+        Name = "ToastSurface",
+        BackgroundColor3 = Uranium.Theme.CardBg,
+        BackgroundTransparency = 0,
+        BorderSizePixel = 0,
+        Position = UDim2.fromOffset(1, 1),
+        Size = UDim2.new(1, -2, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        ZIndex = 102,
+        Parent = toastBorder,
+    })
+    AddCorner(toastSurface, 11)
+
     local accentBar = Create("Frame", {
         BackgroundColor3 = accent,
         BackgroundTransparency = 0,
@@ -1344,7 +1370,7 @@ function Uranium:Notify(config)
         Size = UDim2.new(0, 3, 1, -20),
         Position = UDim2.new(0, 0, 0, 10),
         ZIndex = 103,
-        Parent = toast,
+        Parent = toastSurface,
     })
     AddCorner(accentBar, 2)
 
@@ -1352,8 +1378,8 @@ function Uranium:Notify(config)
         BackgroundTransparency = 1,
         Size = UDim2.new(1, 0, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
-        ZIndex = 102,
-        Parent = toast,
+        ZIndex = 103,
+        Parent = toastSurface,
     }, {
         Create("UIPadding", {
             PaddingTop = UDim.new(0, 12),
@@ -1435,7 +1461,7 @@ function Uranium:Notify(config)
         Position = UDim2.new(0, 12, 1, -4),
         Size = UDim2.new(1, -24, 0, 2),
         ZIndex = 104,
-        Parent = toast,
+        Parent = toastSurface,
     })
 
     local progress = Create("Frame", {
@@ -1524,8 +1550,8 @@ function Uranium:Notify(config)
     -- Sincronización en vivo con ThemeManager
     Uranium:_BindThemeCallback(toast, function(T)
         local liveAccent = ResolveAccent(T)
-        toast.BackgroundColor3 = T.CardBg
-        toast.BorderColor3 = T.CardStroke
+        toastBorder.BackgroundColor3 = T.CardStroke
+        toastSurface.BackgroundColor3 = T.CardBg
         accentBar.BackgroundColor3 = liveAccent
         iconBadge.BackgroundColor3 = T.ElementBg
         iconBadge.BorderColor3 = T.ElementStroke
