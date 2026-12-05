@@ -378,9 +378,20 @@ end
 
 function Uranium:ApplyTheme(newTheme)
     if type(newTheme) ~= "table" then return end
+    self.Theme.Custom = self.Theme.Custom or {}
+    self.Theme.TextSizes = self.Theme.TextSizes or {}
+    self.Theme.CornerRadii = self.Theme.CornerRadii or {}
+    self.Theme.Transparency = self.Theme.Transparency or {}
+    self.Theme.Animations = self.Theme.Animations or {}
     for k, v in pairs(newTheme) do
         if typeof(v) == "Color3" and self.Theme[k] ~= nil then
             self.Theme[k] = v
+        elseif k == "TextSizes" or k == "CornerRadii" or k == "Transparency" or k == "Animations" or k == "Custom" then
+            if type(v) == "table" then
+                for subKey, subValue in pairs(v) do self.Theme[k][subKey] = subValue end
+            end
+        elseif k == "Font" or k == "FontRegular" or k == "FontMedium" or k == "FontBold" then
+            self.Theme.Custom[k] = v
         end
     end
     if newTheme.CardBg and not newTheme.CardHover then
@@ -402,6 +413,21 @@ function Uranium:ApplyTheme(newTheme)
         self.Theme.InputBg = DarkenColor(newTheme.CardBg, 0.78)
     end
     self:UpdateTheme()
+end
+
+function Uranium:CreateTheme(overrides)
+    local theme = table.clone(self.Theme)
+    for _, key in ipairs({ "Custom", "TextSizes", "CornerRadii", "Transparency", "Animations" }) do
+        theme[key] = table.clone(self.Theme[key] or {})
+    end
+    for key, value in pairs(overrides or {}) do
+        if type(value) == "table" and type(theme[key]) == "table" then
+            for subKey, subValue in pairs(value) do theme[key][subKey] = subValue end
+        else
+            theme[key] = value
+        end
+    end
+    return theme
 end
 
 -- ============================================================================
@@ -1108,6 +1134,11 @@ function Uranium:CreateWindow(config)
     local defaultSize = config.Size or UDim2.fromOffset(900, 565)
     local logoAsset = config.Logo or config.Icon
     local unlockMouse = config.UnlockMouse ~= false
+    Uranium.Debug = config.Debug == true
+    local responsiveMinScale = math.clamp(tonumber(config.ResponsiveMinScale) or 0.48, 0.25, 1)
+    local responsiveMaxScale = math.clamp(tonumber(config.ResponsiveMaxScale) or 1, responsiveMinScale, 1)
+    local compactBreakpoint = math.max(360, tonumber(config.CompactBreakpoint) or 740)
+    local autoResponsive = config.Responsive ~= false
     local sidebarExpandedW = 216
     local sidebarCollapsedW = 64
     local sidebarCollapsed = false
@@ -2425,16 +2456,33 @@ function Uranium:CreateWindow(config)
 
     function Window:_NotifyModulesChanged()
         local count, total, list = self:GetActiveModules()
-        for _, fn in ipairs(self._ModuleListeners) do
-            task.spawn(fn, count, total, list)
+        for _, listener in ipairs(self._ModuleListeners) do
+            if type(listener) == "table" and listener.Connected then
+                task.spawn(function()
+                    if listener.Connected then Uranium:SafeCallback("ActiveModulesChanged", listener.Callback, count, total, list) end
+                end)
+            elseif type(listener) == "function" then
+                task.spawn(function() Uranium:SafeCallback("ActiveModulesChanged", listener, count, total, list) end)
+            end
         end
+        self:_Emit("ActiveModulesChanged", count, total, list)
     end
 
     function Window:OnActiveModulesChanged(callback)
-        if type(callback) ~= "function" then return end
-        table.insert(self._ModuleListeners, callback)
+        if type(callback) ~= "function" then return nil end
+        local listener = { Callback = callback, Connected = true }
+        table.insert(self._ModuleListeners, listener)
         local count, total, list = self:GetActiveModules()
-        task.spawn(callback, count, total, list)
+        task.spawn(function()
+            if listener.Connected then Uranium:SafeCallback("ActiveModulesChanged", callback, count, total, list) end
+        end)
+        local connection = { Connected = true }
+        function connection:Disconnect()
+            if not self.Connected then return end
+            self.Connected = false
+            listener.Connected = false
+        end
+        return connection
     end
 
     function Window:DisableAllModules()
@@ -2646,7 +2694,8 @@ function Uranium:CreateWindow(config)
         local margin = isTouchDevice and 20 or 44
         local scaleX = (vp.X - margin) / math.max(baseW, 1)
         local scaleY = (vp.Y - margin) / math.max(baseH, 1)
-        return math.clamp(math.min(scaleX, scaleY, 1), 0.48, 1)
+        if not autoResponsive then return 1 end
+        return math.clamp(math.min(scaleX, scaleY, responsiveMaxScale), responsiveMinScale, responsiveMaxScale)
     end
 
     local function UpdateResponsiveLayout(instant)
@@ -2662,7 +2711,7 @@ function Uranium:CreateWindow(config)
 
         local cam = workspace.CurrentCamera
         if cam then
-            local compact = cam.ViewportSize.X < 740
+            local compact = autoResponsive and cam.ViewportSize.X < compactBreakpoint
             if compact ~= isCompactMode then
                 isCompactMode = compact
                 if compact and not sidebarCollapsed then
@@ -3107,7 +3156,9 @@ function Uranium:CreateWindow(config)
         RightLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(SyncColumnsHeight)
 
         local Tab = {
+            _Frame = tabBtn,
             _Name = tabName,
+            _Category = categoryObj,
             _Button = tabBtn,
             _Label = label,
             _Icon = iconImg,
@@ -3615,6 +3666,26 @@ function Uranium:CreateWindow(config)
                 _Order = 10,
             }
             table.insert(Tab._Sections, Section)
+            function Section:SetVisible(state)
+                if self._Card then self._Card.Visible = state == true end
+                task.defer(SyncColumnsHeight)
+            end
+            function Section:SetTitle(text)
+                self._Title = tostring(text or "")
+                if self._TitleLabel then self._TitleLabel.Text = self._Title end
+            end
+            function Section:Destroy()
+                for index = #self._Items, 1, -1 do
+                    local item = self._Items[index]
+                    if item.Component and item.Component.Destroy then item.Component:Destroy()
+                    elseif item.Frame and item.Frame.Parent then item.Frame:Destroy() end
+                end
+                if self._Card and self._Card.Parent then self._Card:Destroy() end
+                for index = #Tab._Sections, 1, -1 do
+                    if Tab._Sections[index] == self then table.remove(Tab._Sections, index) break end
+                end
+                task.defer(SyncColumnsHeight)
+            end
             task.defer(SyncColumnsHeight)
 
             local function RegisterItem(frame, searchText, component, componentConfig)
@@ -6294,6 +6365,30 @@ function Uranium:CreateWindow(config)
             return Section
         end
 
+        function Tab:SetVisible(state)
+            if self._Button then self._Button.Visible = state == true end
+            if self._Page then self._Page.Visible = state == true and Window._ActiveTab == self end
+        end
+        function Tab:SetTitle(text)
+            self._Name = tostring(text or "")
+            self._PageTitle = self._Name
+            if self._Label then self._Label.Text = self._Name end
+            if Window._ActiveTab == self then PageTitle.Text = self._PageTitle end
+        end
+        function Tab:Destroy()
+            for index = #self._Sections, 1, -1 do self._Sections[index]:Destroy() end
+            if self._Button and self._Button.Parent then self._Button:Destroy() end
+            if self._Page and self._Page.Parent then self._Page:Destroy() end
+            for index = #Window._Tabs, 1, -1 do
+                if Window._Tabs[index] == self then table.remove(Window._Tabs, index) break end
+            end
+            if Window._ActiveTab == self then
+                Window._ActiveTab = nil
+                local nextTab = Window._Tabs[1]
+                if nextTab then SelectTab(nextTab) end
+            end
+        end
+
         table.insert(Window._Tabs, Tab)
         if #Window._Tabs == 1 then
             SelectTab(Tab)
@@ -6364,12 +6459,29 @@ function Uranium:CreateWindow(config)
         })
 
         local Category = {
+            _Frame = catWrap,
+            _Name = name,
             _HeaderLabel = headerLbl,
             _TabsHolder = tabsHolder,
         }
 
         function Category:CreateTab(tabConfig)
             return CreateTabInternal(Category, tabConfig)
+        end
+        function Category:SetVisible(state)
+            if self._Frame then self._Frame.Visible = state == true end
+        end
+        function Category:SetTitle(text)
+            self._Name = tostring(text or "")
+            if self._HeaderLabel then self._HeaderLabel.Text = self._Name end
+        end
+        function Category:Destroy()
+            for index = #Window._Tabs, 1, -1 do
+                local tab = Window._Tabs[index]
+                if tab._Category == self then tab:Destroy() end
+            end
+            if self._Frame and self._Frame.Parent then self._Frame:Destroy() end
+            Window._Categories[self._Name] = nil
         end
 
         Window._Categories[name] = Category
