@@ -332,7 +332,7 @@ QuickSection:AddButton({
     Icon = "bell",
     Style = "Primary",
     Callback = function()
-        Uranium:Notify({ Title = "Uranium v2.4", Content = "Everything is working correctly.", Type = "Success", Duration = 3 })
+        Uranium:Notify({ Title = "Uranium v2.6.0", Content = "Everything is working correctly.", Type = "Success", Duration = 3 })
     end,
 })
 
@@ -344,7 +344,7 @@ local PerfSection = DashboardTab:AddSection({
 })
 PerfSection:AddProgress({ Title = "Script Efficiency", Value = 94, Max = 100, Suffix = "%" })
 PerfSection:AddParagraph({
-    Title = "Uranium v2.4",
+    Title = "Uranium v2.6.0",
     Content = "Click the 3 dots on any top-level card to open its actions, or hold right-click outside the UI to move the camera.",
 })
 
@@ -420,7 +420,7 @@ if Watermark then
     pcall(function()
         Watermark:SetLibrary(Uranium)
         Watermark:Create({
-            Title = "Uranium v2.4",
+            Title = "Uranium v2.6.0",
             Logo = "rbxassetid://86109037385872",
             ShowFPS = true,
             ShowPing = true,
