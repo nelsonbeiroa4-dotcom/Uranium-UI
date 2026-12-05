@@ -1118,8 +1118,10 @@ function Uranium:CreateWindow(config)
     local ClampMainFrameToViewport
 
     local Connections = {}
+    local ConnectionManager = CreateConnectionManager()
     local function Track(conn)
         table.insert(Connections, conn)
+        ConnectionManager:Add(conn)
         return conn
     end
 
@@ -2315,7 +2317,7 @@ function Uranium:CreateWindow(config)
         _Modules = {},
         _ModuleListeners = {},
         _Unloaded = false,
-        _ConnectionManager = CreateConnectionManager(),
+        _ConnectionManager = ConnectionManager,
         _Events = {},
     }
 
@@ -2331,6 +2333,81 @@ function Uranium:CreateWindow(config)
         return self._Events[eventName]:Connect(callback)
     end
     function Window:OnUnload(callback) return self:On("Unload", callback) end
+
+    function Window:CreateDialog(cfg)
+        cfg = cfg or {}
+        if self._Unloaded then return nil end
+        local overlay = Create("Frame", {
+            Name = "UraniumDialogOverlay", BackgroundColor3 = Color3.new(0, 0, 0),
+            BackgroundTransparency = 0.42, Size = UDim2.fromScale(1, 1),
+            ZIndex = 150, Parent = ScreenGui,
+        })
+        local panel = Create("Frame", {
+            Name = "UraniumDialog", AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(360, 190),
+            BackgroundColor3 = Uranium.Theme.CardBg, ZIndex = 151, Parent = overlay,
+        })
+        AddCorner(panel, 14)
+        local panelStroke = AddStroke(panel, Uranium.Theme.CardStroke, 1)
+        Uranium:_BindTheme(panel, "BackgroundColor3", "CardBg")
+        Uranium:_BindTheme(panelStroke, "Color", "CardStroke")
+        local title = Create("TextLabel", {
+            BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 16),
+            Size = UDim2.new(1, -36, 0, 24), FontFace = Uranium.Fonts.Bold,
+            Text = cfg.Title or "Confirmation", TextColor3 = Uranium.Theme.TextPrimary,
+            TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 152, Parent = panel,
+        })
+        Uranium:_BindTheme(title, "TextColor3", "TextPrimary")
+        local description = Create("TextLabel", {
+            BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 48),
+            Size = UDim2.new(1, -36, 0, 56), FontFace = Uranium.Fonts.Regular,
+            Text = cfg.Description or "", TextColor3 = Uranium.Theme.TextSecondary,
+            TextSize = 12, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+            TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 152, Parent = panel,
+        })
+        Uranium:_BindTheme(description, "TextColor3", "TextSecondary")
+        local content = Create("Frame", {
+            BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 108),
+            Size = UDim2.new(1, -36, 0, 24), ZIndex = 152, Parent = panel,
+        })
+        local dialog = { Closed = false, Frame = panel, Content = content }
+        function dialog:SetTitle(text) title.Text = tostring(text or "") end
+        function dialog:SetDescription(text) description.Text = tostring(text or "") end
+        function dialog:Close(action)
+            if self.Closed then return end
+            self.Closed = true
+            if type(cfg.OnClose) == "function" then Uranium:SafeCallback("Dialog.OnClose", cfg.OnClose, action) end
+            if overlay and overlay.Parent then overlay:Destroy() end
+        end
+        local buttons = cfg.Buttons or {
+            { Title = cfg.ConfirmText or "Confirm", Primary = true, Callback = cfg.OnConfirm },
+            { Title = cfg.CancelText or "Cancel", Callback = cfg.OnCancel },
+        }
+        local gap = 8
+        local width = math.max(72, (panel.AbsoluteSize.X - 36 - gap * math.max(#buttons - 1, 0)) / math.max(#buttons, 1))
+        for index, buttonCfg in ipairs(buttons) do
+            local button = Create("TextButton", {
+                BackgroundColor3 = buttonCfg.Primary and Uranium.Theme.Accent or Uranium.Theme.InputBg,
+                Position = UDim2.new(0, (index - 1) * (width + gap), 0, 0),
+                Size = UDim2.fromOffset(width, 30), Text = buttonCfg.Title or ("Action " .. index),
+                FontFace = Uranium.Fonts.Medium, TextColor3 = buttonCfg.Primary and GetContrastColor(Uranium.Theme.Accent) or Uranium.Theme.TextPrimary,
+                TextSize = 12, ZIndex = 153, Parent = content,
+            })
+            AddCorner(button, 7)
+            if buttonCfg.Primary then Uranium:_BindTheme(button, "BackgroundColor3", "Accent") end
+            button.MouseButton1Click:Connect(function()
+                if buttonCfg.Callback then Uranium:SafeCallback("Dialog.Button", buttonCfg.Callback, dialog) end
+                dialog:Close(buttonCfg.Title or index)
+            end)
+        end
+        if type(cfg.Content) == "function" then
+            Uranium:SafeCallback("Dialog.Content", cfg.Content, content, dialog)
+        end
+        self:_Emit("DialogOpened", dialog)
+        return dialog
+    end
+
+    function Window:ShowDialog(cfg) return self:CreateDialog(cfg) end
     function Window:GetState(flag) return Uranium.StateManager:Get(flag) end
     function Window:SetState(flag, value) return Uranium.StateManager:Set(flag, value) end
 
@@ -2382,6 +2459,7 @@ function Uranium:CreateWindow(config)
         CloseStatMenu()
 
         if isVisible then
+            Window:_Emit("Opened", Window)
             MainFrame.Visible = true
             ApplyCursorState(true)
             TweenSpring(UIScale, 0.22, { Scale = responsiveScale })
@@ -2389,6 +2467,7 @@ function Uranium:CreateWindow(config)
                 task.defer(Window._ActiveTab._SyncColumns)
             end
         else
+            Window:_Emit("Closed", Window)
             ApplyCursorState(false)
             Tween(UIScale, 0.16, { Scale = responsiveScale * 0.94 }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
             task.delay(0.16, function()
@@ -2783,8 +2862,10 @@ function Uranium:CreateWindow(config)
             t._Page.Visible = isTarget
             ApplyTabVisualState(t, isTarget, false)
         end
+        local previousTab = Window._ActiveTab
         Window._ActiveTab = tabObj
         PageTitle.Text = tabObj._PageTitle
+        Window:_Emit("TabChanged", tabObj, previousTab)
 
         tabObj._Page.Position = UDim2.fromOffset(0, 8)
         Tween(tabObj._Page, 0.2, { Position = UDim2.fromOffset(0, 0) })
@@ -3593,7 +3674,42 @@ function Uranium:CreateWindow(config)
                     function component:SetTooltip(text)
                         if self._Destroyed or not self._Frame then return false end
                         self._TooltipText = tostring(text or "")
-                        self._Frame:SetAttribute("UraniumTooltip", self._TooltipText)
+                        if self._TooltipFrame and self._TooltipFrame.Parent then self._TooltipFrame:Destroy() end
+                        self._TooltipFrame = nil
+                        if self._TooltipText == "" then return true end
+
+                        local tip = Create("Frame", {
+                            Name = "UraniumTooltip", BackgroundColor3 = Uranium.Theme.CardBg,
+                            BackgroundTransparency = 0.02, Size = UDim2.fromOffset(180, 34),
+                            Visible = false, ZIndex = 200, Parent = ScreenGui,
+                        })
+                        AddCorner(tip, 8)
+                        local tipStroke = AddStroke(tip, Uranium.Theme.CardStroke, 1)
+                        Uranium:_BindTheme(tip, "BackgroundColor3", "CardBg")
+                        Uranium:_BindTheme(tipStroke, "Color", "CardStroke")
+                        local tipLabel = Create("TextLabel", {
+                            BackgroundTransparency = 1, Position = UDim2.fromOffset(9, 3),
+                            Size = UDim2.new(1, -18, 1, -6), FontFace = Uranium.Fonts.Regular,
+                            Text = self._TooltipText, TextColor3 = Uranium.Theme.TextPrimary,
+                            TextSize = 11, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+                            ZIndex = 201, Parent = tip,
+                        })
+                        Uranium:_BindTheme(tipLabel, "TextColor3", "TextPrimary")
+                        self._TooltipFrame = tip
+                        local target = self._Frame
+                        local function show()
+                            if self._Destroyed or not target.Parent then return end
+                            tip.Position = UDim2.fromOffset(
+                                target.AbsolutePosition.X + math.max(0, (target.AbsoluteSize.X - tip.AbsoluteSize.X) / 2),
+                                math.max(4, target.AbsolutePosition.Y - tip.AbsoluteSize.Y - 7)
+                            )
+                            tip.Visible = true
+                        end
+                        local function hide() tip.Visible = false end
+                        local manager = self._Window and self._Window._ConnectionManager
+                        local enter = target.MouseEnter:Connect(show)
+                        local leave = target.MouseLeave:Connect(hide)
+                        if manager then manager:Add(enter); manager:Add(leave) end
                         return true
                     end
                     function component:Destroy()
@@ -5510,7 +5626,7 @@ function Uranium:CreateWindow(config)
                 local asset = tostring(cfg.Image or "")
                 local height = math.clamp(tonumber(cfg.Height or cfg.Size) or 100, 32, 320)
                 local buttonMode = cfg.Button == true or cfg.Callback ~= nil
-                local image = Create(buttonMode and "ImageButton" or "ImageLabel", {
+                local image = Create("ImageButton", {
                     Name = "Image_" .. title, BackgroundColor3 = Uranium.Theme.ElementBg,
                     BackgroundTransparency = 0.25, Size = UDim2.new(1, 0, 0, height),
                     Image = asset, ScaleType = Enum.ScaleType.Fit, AutoButtonColor = false,
