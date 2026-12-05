@@ -380,6 +380,26 @@ function Uranium:UpdateTheme()
         end
     end
     self._ThemeBindings = alive
+
+    local gui = self._ScreenGui
+    if gui and gui.Parent then
+        local textSizes = self.Theme.TextSizes or {}
+        local cornerRadii = self.Theme.CornerRadii or {}
+        for _, node in ipairs(gui:GetDescendants()) do
+            if node:IsA("TextLabel") or node:IsA("TextButton") or node:IsA("TextBox") then
+                if type(textSizes.Default) == "number" then node.TextSize = textSizes.Default end
+                pcall(function()
+                    local weight = node.FontFace.Weight
+                    if weight == Enum.FontWeight.Bold then node.FontFace = self.Fonts.Bold
+                    elseif weight == Enum.FontWeight.Medium then node.FontFace = self.Fonts.Medium
+                    else node.FontFace = self.Fonts.Regular end
+                end)
+            elseif node:IsA("UICorner") and type(cornerRadii.Default) == "number" then
+                node.CornerRadius = UDim.new(0, cornerRadii.Default)
+            end
+        end
+    end
+
     self:Emit("ThemeChanged", self.Theme)
 end
 
@@ -2541,6 +2561,14 @@ function Uranium:CreateWindow(config)
             end
         end
         return disabled
+    end
+
+    function Window:SetVisible(state)
+        self:Toggle(state == true)
+    end
+
+    function Window:IsVisible()
+        return isVisible
     end
 
     function Window:Toggle(forceState)
@@ -6575,8 +6603,11 @@ function Uranium:CreateWindow(config)
             if self._Frame then self._Frame.Visible = state == true end
         end
         function Category:SetTitle(text)
+            local previousName = self._Name
             self._Name = tostring(text or "")
             if self._HeaderLabel then self._HeaderLabel.Text = self._Name end
+            if Window._Categories[previousName] == self then Window._Categories[previousName] = nil end
+            Window._Categories[self._Name] = self
         end
         function Category:Destroy()
             for index = #Window._Tabs, 1, -1 do
