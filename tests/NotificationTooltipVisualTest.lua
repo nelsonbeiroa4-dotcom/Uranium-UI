@@ -53,6 +53,7 @@ TooltipSection:AddInput({
     Tooltip = {
         Text = "Saved in the current config",
         FollowCursor = true,
+        Position = "Cursor",
         Delay = 0.15,
     },
 })
