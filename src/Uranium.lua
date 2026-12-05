@@ -3788,6 +3788,7 @@ function Uranium:CreateWindow(config)
             function Section:SetVisible(state)
                 self._ManualVisible = state == true
                 if self._Card then self._Card.Visible = state == true end
+                Window:_Emit("SectionVisibilityChanged", self, state == true)
                 task.defer(SyncColumnsHeight)
             end
             function Section:SetTitle(text)
@@ -3801,6 +3802,7 @@ function Uranium:CreateWindow(config)
                     elseif item.Frame and item.Frame.Parent then item.Frame:Destroy() end
                 end
                 if self._Card and self._Card.Parent then self._Card:Destroy() end
+                Window:_Emit("SectionRemoved", self)
                 for index = #Tab._Sections, 1, -1 do
                     if Tab._Sections[index] == self then table.remove(Tab._Sections, index) break end
                 end
@@ -3956,6 +3958,15 @@ function Uranium:CreateWindow(config)
                             Uranium.StateManager:Unregister(cfgFlag, self)
                             if Uranium.Flags[cfgFlag] == self then Uranium.Flags[cfgFlag] = nil end
                         end
+                        if self._Window then
+                            for index = #self._Window._Modules, 1, -1 do
+                                if self._Window._Modules[index].Toggle == self then
+                                    table.remove(self._Window._Modules, index)
+                                end
+                            end
+                            self._Window:_Emit("ComponentRemoved", self)
+                            self._Window:_NotifyModulesChanged()
+                        end
                         self._Events.Destroyed:Fire(self)
                         self._Events.Changed:Destroy()
                         self._Events.Destroyed:Destroy()
@@ -3997,6 +4008,7 @@ function Uranium:CreateWindow(config)
                     component._TitleLabel, component._DescriptionLabel = cfg._TitleLabel, cfg._DescriptionLabel
                     if cfgFlag then Uranium.StateManager:Register(cfgFlag, component) end
                     if cfg.Tooltip then component:SetTooltip(cfg.Tooltip) end
+                    Window:_Emit("ComponentAdded", component)
                 end
 
                 task.defer(SyncColumnsHeight)
@@ -6591,6 +6603,7 @@ function Uranium:CreateWindow(config)
 
         function Tab:SetVisible(state)
             self._ManualVisible = state == true
+            Window:_Emit("TabVisibilityChanged", self, state == true)
             if self._Button then self._Button.Visible = state == true end
             if self._Page then self._Page.Visible = state == true and Window._ActiveTab == self end
         end
@@ -6695,6 +6708,7 @@ function Uranium:CreateWindow(config)
         end
         function Category:SetVisible(state)
             self._ManualVisible = state == true
+            Window:_Emit("CategoryVisibilityChanged", self, state == true)
             if self._Frame then self._Frame.Visible = state == true end
         end
         function Category:SetTitle(text)
