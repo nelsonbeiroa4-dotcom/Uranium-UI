@@ -5959,9 +5959,19 @@ function Uranium:CreateWindow(config)
                     BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 38),
                     Text = "", AutoButtonColor = false, ZIndex = 9, Parent = wrap,
                 })
+                local titleOffset = 12
+                if cfg.Icon then
+                    local iconImage = Create("ImageLabel", {
+                        BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 11),
+                        Size = UDim2.fromOffset(16, 16), ZIndex = 10, Parent = header,
+                    })
+                    ApplyIcon(iconImage, cfg.Icon, Uranium.Theme.Accent)
+                    Uranium:_BindTheme(iconImage, "ImageColor3", "Accent")
+                    titleOffset = 36
+                end
                 local label = Create("TextLabel", {
-                    BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 0),
-                    Size = UDim2.new(1, -44, 1, 0), FontFace = Uranium.Fonts.Medium,
+                    BackgroundTransparency = 1, Position = UDim2.fromOffset(titleOffset, 0),
+                    Size = UDim2.new(1, -titleOffset - 32, 1, 0), FontFace = Uranium.Fonts.Medium,
                     Text = title, TextColor3 = Uranium.Theme.TextPrimary, TextSize = 13,
                     TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 10, Parent = header,
                 })
