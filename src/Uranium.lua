@@ -7670,8 +7670,9 @@ function Uranium:CreateWindow(config)
                     return tostring(node.Title or node.Name or node.Label or node.Value or "")
                 end
                 local function nodeValue(node)
-                    local candidates = { node.Value, node.Id, node.Name, node.Title, node.Label }
-                    for _, candidate in ipairs(candidates) do
+                    local candidates = { "Value", "Id", "Name", "Title", "Label" }
+                    for _, key in ipairs(candidates) do
+                        local candidate = node[key]
                         local candidateType = type(candidate)
                         if candidateType == "string" or candidateType == "number" or candidateType == "boolean" then
                             return candidate
