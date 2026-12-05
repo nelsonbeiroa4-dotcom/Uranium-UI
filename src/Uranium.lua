@@ -2315,7 +2315,24 @@ function Uranium:CreateWindow(config)
         _Modules = {},
         _ModuleListeners = {},
         _Unloaded = false,
+        _ConnectionManager = CreateConnectionManager(),
+        _Events = {},
     }
+
+    function Window:_Emit(eventName, ...)
+        Uranium:Emit(eventName, ...)
+        local signal = self._Events and self._Events[eventName]
+        if signal then signal:Fire(...) end
+    end
+
+    function Window:On(eventName, callback)
+        self._Events = self._Events or {}
+        self._Events[eventName] = self._Events[eventName] or CreateSignal("Window." .. eventName)
+        return self._Events[eventName]:Connect(callback)
+    end
+    function Window:OnUnload(callback) return self:On("Unload", callback) end
+    function Window:GetState(flag) return Uranium.StateManager:Get(flag) end
+    function Window:SetState(flag, value) return Uranium.StateManager:Set(flag, value) end
 
     function Window:GetActiveModules()
         local active = {}
@@ -2383,7 +2400,13 @@ function Uranium:CreateWindow(config)
     end
 
     function Window:Unload()
+        if self._Unloaded then return end
         self._Unloaded = true
+        self:_Emit("Unload", self)
+        if self._Events then
+            for _, signal in pairs(self._Events) do signal:Destroy() end
+            table.clear(self._Events)
+        end
         isVisible = false
         StopCursorLoop()
         ApplyCursorState(false)
@@ -2397,6 +2420,7 @@ function Uranium:CreateWindow(config)
         if ScreenGui and ScreenGui.Parent then
             ScreenGui:Destroy()
         end
+        if self._ConnectionManager then self._ConnectionManager:Destroy() end
         if GlobalEnv.__URANIUM_ACTIVE == Window then
             GlobalEnv.__URANIUM_ACTIVE = nil
         end
@@ -3512,14 +3536,108 @@ function Uranium:CreateWindow(config)
             table.insert(Tab._Sections, Section)
             task.defer(SyncColumnsHeight)
 
-            local function RegisterItem(frame, searchText)
+            local function RegisterItem(frame, searchText, component, componentConfig)
                 Section._Order += 1
                 frame.LayoutOrder = Section._Order
-                table.insert(Section._Items, {
-                    Frame = frame,
-                    SearchText = string.lower(searchText or ""),
-                })
+                local item = { Frame = frame, SearchText = string.lower(searchText or ""), Component = component, Destroyed = false }
+                table.insert(Section._Items, item)
+
+                if component and type(component) == "table" then
+                    local cfg = componentConfig or {}
+                    local cfgFlag = cfg.Flag
+                    component._Frame, component._Section, component._Window = frame, Section, Window
+                    component._Destroyed = false
+                    component._Events = component._Events or {}
+                    component._Events.Changed = component._Events.Changed or CreateSignal("Control.Changed")
+                    component._Events.Destroyed = component._Events.Destroyed or CreateSignal("Control.Destroyed")
+
+                    function component:OnChanged(callback) return self._Events.Changed:Connect(callback) end
+                    function component:OnDestroy(callback) return self._Events.Destroyed:Connect(callback) end
+                    function component:SetVisible(state)
+                        if self._Destroyed or not self._Frame then return false end
+                        self._Frame.Visible = state == true
+                        task.defer(SyncColumnsHeight)
+                        return true
+                    end
+                    function component:GetVisible() return not self._Destroyed and self._Frame ~= nil and self._Frame.Visible end
+                    function component:SetDisabled(state)
+                        if self._Destroyed or not self._Frame then return false end
+                        self.Disabled = state == true
+                        for _, node in ipairs(self._Frame:GetDescendants()) do
+                            if node:IsA("GuiButton") or node:IsA("TextBox") then
+                                node.Active = not self.Disabled
+                                node.Selectable = not self.Disabled
+                                if node:IsA("GuiButton") then node.AutoButtonColor = not self.Disabled end
+                            end
+                        end
+                        if self._Frame:IsA("GuiButton") or self._Frame:IsA("TextBox") then
+                            self._Frame.Active = not self.Disabled
+                            self._Frame.Selectable = not self.Disabled
+                        end
+                        self._Frame:SetAttribute("UraniumDisabled", self.Disabled)
+                        return true
+                    end
+                    function component:GetDisabled() return self.Disabled == true end
+                    function component:SetTitle(text)
+                        if self._Destroyed then return false end
+                        if self._TitleLabel and self._TitleLabel.Parent then self._TitleLabel.Text = tostring(text or "") end
+                        self.Title = tostring(text or "")
+                        return self._TitleLabel ~= nil
+                    end
+                    function component:SetDescription(text)
+                        if self._Destroyed then return false end
+                        if self._DescriptionLabel and self._DescriptionLabel.Parent then self._DescriptionLabel.Text = tostring(text or "") end
+                        self.Description = tostring(text or "")
+                        return self._DescriptionLabel ~= nil
+                    end
+                    function component:SetTooltip(text)
+                        if self._Destroyed or not self._Frame then return false end
+                        self._TooltipText = tostring(text or "")
+                        self._Frame:SetAttribute("UraniumTooltip", self._TooltipText)
+                        return true
+                    end
+                    function component:Destroy()
+                        if self._Destroyed then return end
+                        self._Destroyed = true
+                        if self._Frame and self._Frame.Parent then self._Frame:Destroy() end
+                        item.Destroyed = true
+                        for index = #Section._Items, 1, -1 do
+                            if Section._Items[index] == item then table.remove(Section._Items, index) break end
+                        end
+                        if cfgFlag then
+                            Uranium.StateManager:Unregister(cfgFlag, self)
+                            if Uranium.Flags[cfgFlag] == self then Uranium.Flags[cfgFlag] = nil end
+                        end
+                        self._Events.Destroyed:Fire(self)
+                        self._Events.Changed:Destroy()
+                        self._Events.Destroyed:Destroy()
+                        task.defer(SyncColumnsHeight)
+                    end
+
+                    if type(component.SetValue) == "function" then
+                        local originalSetValue = component.SetValue
+                        component.SetValue = function(self, value, silent, ...)
+                            if self._Destroyed then return false end
+                            local previous = self.GetValue and self:GetValue() or self.Value
+                            local result = table.pack(originalSetValue(self, value, silent, ...))
+                            local current = self.GetValue and self:GetValue() or self.Value
+                            if cfgFlag then Uranium.StateManager:Sync(cfgFlag, current, self) end
+                            if not ValuesEqual(previous, current) then
+                                self._Events.Changed:Fire(current, previous)
+                                self._Window:_Emit("ControlChanged", self, current, previous)
+                            end
+                            return table.unpack(result, 1, result.n)
+                        end
+                    end
+
+                    component.Title, component.Description = cfg.Title, cfg.Description
+                    component._TitleLabel, component._DescriptionLabel = cfg._TitleLabel, cfg._DescriptionLabel
+                    if cfgFlag then Uranium.StateManager:Register(cfgFlag, component) end
+                    if cfg.Tooltip then component:SetTooltip(cfg.Tooltip) end
+                end
+
                 task.defer(SyncColumnsHeight)
+                return item
             end
 
             -- ================================================================
@@ -3722,7 +3840,7 @@ function Uranium:CreateWindow(config)
                     Window:_NotifyModulesChanged()
                 end
 
-                RegisterItem(row, title .. " " .. (desc or ""))
+                RegisterItem(row, title .. " " .. (desc or ""), ToggleObj, { Flag = cfg.Flag, Title = title, Description = desc, _TitleLabel = tLbl })
                 return ToggleObj
             end
             
@@ -3861,7 +3979,7 @@ function Uranium:CreateWindow(config)
                 if cfg.Flag then
                     Uranium.Flags[cfg.Flag] = SliderObj
                 end
-                RegisterItem(box, title)
+                RegisterItem(box, title, SliderObj, { Flag = cfg.Flag, Title = title, _TitleLabel = sTitle })
                 return SliderObj
             end
 
@@ -4097,7 +4215,7 @@ function Uranium:CreateWindow(config)
                 if cfg.Flag then
                     Uranium.Flags[cfg.Flag] = DropdownObj
                 end
-                RegisterItem(container, title .. " " .. table.concat(values, " "))
+                RegisterItem(container, title .. " " .. table.concat(values, " "), DropdownObj, { Flag = cfg.Flag, Title = title })
                 return DropdownObj
             end
 
@@ -4577,7 +4695,7 @@ function Uranium:CreateWindow(config)
                 if cfg.Flag then
                     Uranium.Flags[cfg.Flag] = DropdownObj
                 end
-                RegisterItem(container, title .. " " .. table.concat(values, " "))
+                RegisterItem(container, title .. " " .. table.concat(values, " "), DropdownObj, { Flag = cfg.Flag, Title = title })
                 return DropdownObj
             end
 
@@ -5002,7 +5120,7 @@ function Uranium:CreateWindow(config)
                 if cfg.Flag then
                     Uranium.Flags[cfg.Flag] = PlayerListObj
                 end
-                RegisterItem(wrap, title .. " players list target")
+                RegisterItem(wrap, title .. " players list target", PlayerListObj, { Flag = cfg.Flag, Title = title })
                 return PlayerListObj
             end
 
@@ -5225,7 +5343,7 @@ function Uranium:CreateWindow(config)
                 if cfg.Flag then
                     Uranium.Flags[cfg.Flag] = InputObj
                 end
-                RegisterItem(row, title .. " " .. placeholder)
+                RegisterItem(row, title .. " " .. placeholder, InputObj, { Flag = cfg.Flag, Title = title, _TitleLabel = iTitle })
                 return InputObj
             end
 
@@ -5345,7 +5463,7 @@ function Uranium:CreateWindow(config)
                 if cfg.Flag then
                     Uranium.Flags[cfg.Flag] = KeyObj
                 end
-                RegisterItem(row, title)
+                RegisterItem(row, title, KeyObj, { Flag = cfg.Flag, Title = title })
                 return KeyObj
             end
 
@@ -5594,7 +5712,7 @@ function Uranium:CreateWindow(config)
                 if cfg.Flag then
                     Uranium.Flags[cfg.Flag] = ColorObj
                 end
-                RegisterItem(wrap, title)
+                RegisterItem(wrap, title, ColorObj, { Flag = cfg.Flag, Title = title })
                 return ColorObj
             end
 
@@ -5672,7 +5790,7 @@ function Uranium:CreateWindow(config)
                     rightLbl.Text = tostring(RoundNumber(val, 1)) .. suffix
                 end
 
-                RegisterItem(frame, title)
+                RegisterItem(frame, title, ProgObj, { Title = title, _TitleLabel = pTitle })
                 return ProgObj
             end
 
@@ -5739,7 +5857,7 @@ function Uranium:CreateWindow(config)
                 function PObj:SetTitle(t) tLbl.Text = t end
                 function PObj:SetContent(c) cLbl.Text = c end
 
-                RegisterItem(box, pTitle .. " " .. pContent)
+                RegisterItem(box, pTitle .. " " .. pContent, PObj, { Title = pTitle, Description = pContent, _TitleLabel = tLbl, _DescriptionLabel = cLbl })
                 return PObj
             end
 
@@ -5758,10 +5876,12 @@ function Uranium:CreateWindow(config)
                     Parent = body,
                 })
                 Uranium:_BindTheme(lbl, "TextColor3", "TextSecondary")
-                RegisterItem(lbl, text or "")
-                return {
+                local LabelObj = {
                     SetText = function(_, t) lbl.Text = t end,
+                    GetText = function() return lbl.Text end,
                 }
+                RegisterItem(lbl, text or "", LabelObj, { Title = text or "", _TitleLabel = lbl })
+                return LabelObj
             end
 
             function Section:AddDivider()
