@@ -7135,6 +7135,238 @@ function Uranium:CreateWindow(config)
             end
 
             -- ================================================================
+            -- CONTROL: DATA TABLE (SCRIPT DATA, NOT CHARTS)
+            -- ================================================================
+            function Section:AddDataTable(cfg)
+                cfg = cfg or {}
+                local title = cfg.Title or "Data"
+                local columns = cfg.Columns or {}
+                local data = table.clone(cfg.Data or {})
+                local selected = nil
+                local filter = ""
+                local sortKey = cfg.SortBy
+                local ascending = cfg.Ascending ~= false
+                local rowHeight = math.clamp(tonumber(cfg.RowHeight) or 30, 24, 48)
+                local maxHeight = math.clamp(tonumber(cfg.Height) or 190, 90, 420)
+                local rowCallback = cfg.Callback
+                local wrap = Create("Frame", {
+                    Name = "DataTable_" .. title, BackgroundColor3 = Uranium.Theme.ElementBg,
+                    BackgroundTransparency = 0.55, Size = UDim2.new(1, 0, 0, 0),
+                    AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 8, Parent = body,
+                })
+                AddCorner(wrap, 9)
+                local stroke = AddStroke(wrap, Uranium.Theme.ElementStroke, 1, 0.55)
+                Uranium:_BindTheme(wrap, "BackgroundColor3", "ElementBg")
+                Uranium:_BindTheme(stroke, "Color", "ElementStroke")
+                local heading = Create("TextLabel", {
+                    BackgroundTransparency = 1, Position = UDim2.fromOffset(11, 7),
+                    Size = UDim2.new(1, -22, 0, 18), FontFace = Uranium.Fonts.Bold,
+                    Text = title, TextColor3 = Uranium.Theme.TextPrimary, TextSize = 12,
+                    TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9, Parent = wrap,
+                })
+                Uranium:_BindTheme(heading, "TextColor3", "TextPrimary")
+                local search
+                local topOffset = 31
+                if cfg.Searchable ~= false then
+                    search = Create("TextBox", {
+                        BackgroundColor3 = Uranium.Theme.InputBg, Position = UDim2.fromOffset(9, 29),
+                        Size = UDim2.new(1, -18, 0, 26), PlaceholderText = cfg.SearchPlaceholder or "Filter rows...",
+                        Text = "", ClearTextOnFocus = false, FontFace = Uranium.Fonts.Regular,
+                        TextColor3 = Uranium.Theme.TextPrimary, PlaceholderColor3 = Uranium.Theme.TextMuted,
+                        TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9, Parent = wrap,
+                    })
+                    AddCorner(search, 6)
+                    Uranium:_BindTheme(search, "BackgroundColor3", "InputBg")
+                    Uranium:_BindTheme(search, "TextColor3", "TextPrimary")
+                    topOffset = 61
+                end
+                local header = Create("Frame", {
+                    BackgroundColor3 = Uranium.Theme.InputBg, BackgroundTransparency = 0.1,
+                    Position = UDim2.fromOffset(9, topOffset), Size = UDim2.new(1, -18, 0, 25),
+                    ZIndex = 9, Parent = wrap,
+                })
+                AddCorner(header, 5)
+                local scroll = Create("ScrollingFrame", {
+                    BackgroundTransparency = 1, BorderSizePixel = 0,
+                    Position = UDim2.fromOffset(9, topOffset + 28),
+                    Size = UDim2.new(1, -18, 0, maxHeight),
+                    CanvasSize = UDim2.new(0, 0, 0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+                    ScrollBarThickness = 3, ScrollBarImageColor3 = Uranium.Theme.Accent,
+                    ZIndex = 9, Parent = wrap,
+                }, {
+                    Create("UIListLayout", { Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder }),
+                })
+                local emptyLabel = Create("TextLabel", {
+                    BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 28),
+                    Text = cfg.EmptyText or "No entries found", FontFace = Uranium.Fonts.Regular,
+                    TextColor3 = Uranium.Theme.TextMuted, TextSize = 11,
+                    TextXAlignment = Enum.TextXAlignment.Center, Visible = false,
+                    ZIndex = 10, Parent = scroll,
+                })
+                Uranium:_BindTheme(emptyLabel, "TextColor3", "TextMuted")
+                local obj = { Type = "DataTable", Value = nil, Data = data, Columns = columns, _Rows = {} }
+                local function columnWidth(column, index)
+                    if tonumber(column.Width) then return math.clamp(tonumber(column.Width), 0.08, 0.9) end
+                    return 1 / math.max(#columns, 1)
+                end
+                local function readCell(row, column)
+                    local value = row[column.Key]
+                    if type(column.Format) == "function" then
+                        local ok, formatted = pcall(column.Format, value, row)
+                        if ok then value = formatted end
+                    end
+                    if value == nil then value = "" end
+                    return tostring(value)
+                end
+                local headerX = 0
+                for index, column in ipairs(columns) do
+                    local width = columnWidth(column, index)
+                    local label = Create("TextLabel", {
+                        BackgroundTransparency = 1, Position = UDim2.new(headerX, 0, 0, 0),
+                        Size = UDim2.new(width, -4, 1, 0), Text = tostring(column.Title or column.Key or ("Column " .. index)),
+                        FontFace = Uranium.Fonts.Bold, TextColor3 = Uranium.Theme.TextSecondary,
+                        TextSize = 9, TextXAlignment = Enum.TextXAlignment.Left,
+                        TextTruncate = Enum.TextTruncate.AtEnd, LayoutOrder = index, ZIndex = 10, Parent = header,
+                    })
+                    headerX += width
+                    Uranium:_BindTheme(label, "TextColor3", "TextSecondary")
+                    if cfg.Sortable ~= false and column.Key then
+                        label.InputBegan:Connect(function(input)
+                            if input.UserInputType == Enum.UserInputType.MouseButton1 then
+                                if sortKey == column.Key then ascending = not ascending else sortKey = column.Key; ascending = true end
+                                obj:SetSort(sortKey, ascending)
+                            end
+                        end)
+                        label.Active = true
+                    end
+                end
+                local function rowMatches(row)
+                    if filter == "" then return true end
+                    local query = string.lower(filter)
+                    for _, column in ipairs(columns) do
+                        if string.find(string.lower(readCell(row, column)), query, 1, true) then return true end
+                    end
+                    return false
+                end
+                local function getVisibleRows()
+                    local result = {}
+                    for index, row in ipairs(data) do
+                        if rowMatches(row) then table.insert(result, { Row = row, Index = index }) end
+                    end
+                    if sortKey then
+                        table.sort(result, function(left, right)
+                            local a, b = left.Row[sortKey], right.Row[sortKey]
+                            if type(a) == "number" and type(b) == "number" then
+                                return ascending and a < b or (not ascending and a > b)
+                            end
+                            a, b = string.lower(tostring(a or "")), string.lower(tostring(b or ""))
+                            return ascending and a < b or (not ascending and a > b)
+                        end)
+                    end
+                    return result
+                end
+                local function refresh()
+                    for _, row in ipairs(obj._Rows) do if row and row.Parent then row:Destroy() end end
+                    table.clear(obj._Rows)
+                    local visibleRows = getVisibleRows()
+                    emptyLabel.Visible = #visibleRows == 0
+                    for order, entry in ipairs(visibleRows) do
+                        local rowButton = Create("TextButton", {
+                            BackgroundColor3 = entry.Row == selected and Uranium.Theme.AccentDark or Uranium.Theme.InputBg,
+                            BackgroundTransparency = entry.Row == selected and 0.04 or 0.45,
+                            Size = UDim2.new(1, 0, 0, rowHeight), Text = "",
+                            AutoButtonColor = false, LayoutOrder = order, ZIndex = 10, Parent = scroll,
+                        })
+                        AddCorner(rowButton, 5)
+                        local x = 0
+                        for index, column in ipairs(columns) do
+                            local width = columnWidth(column, index)
+                            local cell = Create("TextLabel", {
+                                BackgroundTransparency = 1, Position = UDim2.new(x, 0, 0, 0),
+                                Size = UDim2.new(width, -5, 1, 0), Text = readCell(entry.Row, column),
+                                FontFace = Uranium.Fonts.Regular,
+                                TextColor3 = entry.Row == selected and Uranium.Theme.Accent or Uranium.Theme.TextPrimary,
+                                TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left,
+                                TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 11, Parent = rowButton,
+                            })
+                            Uranium:_BindTheme(cell, "TextColor3", entry.Row == selected and "Accent" or "TextPrimary")
+                            x += width
+                        end
+                        rowButton.MouseEnter:Connect(function()
+                            if entry.Row ~= selected then rowButton.BackgroundTransparency = 0.2 end
+                        end)
+                        rowButton.MouseLeave:Connect(function()
+                            if entry.Row ~= selected then rowButton.BackgroundTransparency = 0.45 end
+                        end)
+                        rowButton.MouseButton1Click:Connect(function()
+                            local previous = selected
+                            selected, obj.Value = entry.Row, entry.Row
+                            refresh()
+                            if previous ~= selected then obj:NotifyChanged(selected, previous) end
+                            if rowCallback then Uranium:SafeCallback("DataTable:" .. title, rowCallback, entry.Row, entry.Index) end
+                        end)
+                        rowButton.InputBegan:Connect(function(input)
+                            if input.UserInputType == Enum.UserInputType.MouseButton2 and cfg.RowContextMenu then
+                                local menu = type(cfg.RowContextMenu) == "function" and cfg.RowContextMenu(entry.Row, entry.Index) or cfg.RowContextMenu
+                                if type(menu) == "table" then Window:ShowContextMenu(menu, UserInputService:GetMouseLocation()) end
+                            end
+                        end)
+                        table.insert(obj._Rows, rowButton)
+                    end
+                end
+                function obj:SetData(nextData)
+                    data = type(nextData) == "table" and table.clone(nextData) or {}
+                    obj.Data = data
+                    if selected then
+                        local stillExists = false
+                        for _, row in ipairs(data) do if row == selected then stillExists = true break end end
+                        if not stillExists then selected, obj.Value = nil, nil end
+                    end
+                    refresh()
+                end
+                function obj:GetData() return table.clone(data) end
+                function obj:SetFilter(query)
+                    filter = tostring(query or "")
+                    if search then search.Text = filter end
+                    refresh()
+                end
+                function obj:SetSort(key, isAscending)
+                    sortKey = key
+                    if isAscending ~= nil then ascending = isAscending == true end
+                    refresh()
+                end
+                function obj:GetSort() return sortKey, ascending end
+                function obj:SetValue(nextValue, silent)
+                    local nextRow = type(nextValue) == "number" and data[nextValue] or nextValue
+                    local found = false
+                    for _, row in ipairs(data) do if row == nextRow then found = true break end end
+                    if not found then return false end
+                    local previous = selected
+                    selected, obj.Value = nextRow, nextRow
+                    refresh()
+                    if not silent and rowCallback then Uranium:SafeCallback("DataTable:" .. title, rowCallback, nextRow) end
+                    return previous ~= selected
+                end
+                function obj:GetValue() return selected end
+                function obj:GetSelected() return selected end
+                function obj:ClearSelection()
+                    local previous = selected
+                    selected, obj.Value = nil, nil
+                    refresh()
+                    if previous then obj:NotifyChanged(nil, previous) end
+                end
+                if search then
+                    search:GetPropertyChangedSignal("Text"):Connect(function()
+                        filter = search.Text
+                        refresh()
+                    end)
+                end
+                refresh()
+                RegisterItem(wrap, title, obj, { Title = title, _TitleLabel = heading, Tooltip = cfg.Tooltip })
+                return obj
+            end
+
+            -- ================================================================
             -- CONTROL: KEYBIND
             -- ================================================================
             function Section:AddKeybind(cfg)
