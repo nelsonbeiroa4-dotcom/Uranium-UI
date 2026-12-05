@@ -6256,6 +6256,12 @@ function Uranium:CreateWindow(config)
                 local finished = cfg.Finished == true
                 local value = cfg.Default or ""
                 local callback = cfg.Callback
+                local validationRules = table.clone(cfg.Validation or {})
+                if numeric then
+                    validationRules.Numeric = true
+                    if validationRules.Min == nil then validationRules.Min = cfg.Min end
+                    if validationRules.Max == nil then validationRules.Max = cfg.Max end
+                end
 
                 local row = Create("Frame", {
                     Name = "Input_" .. title,
@@ -6331,6 +6337,15 @@ function Uranium:CreateWindow(config)
                 function InputObj:GetValue()
                     return value
                 end
+                function InputObj:Validate()
+                    local ok, message = Uranium.Validation.Validate(value, validationRules)
+                    self.ValidationMessage = ok and nil or message
+                    fieldStroke.Color = ok and Uranium.Theme.ElementStroke or Uranium.Theme.Negative
+                    if not ok and cfg.OnValidationFailed then
+                        Uranium:SafeCallback("Input.Validation:" .. title, cfg.OnValidationFailed, value, message)
+                    end
+                    return ok, message
+                end
 
                 box.Focused:Connect(function()
                     Tween(fieldStroke, 0.14, { Color = Uranium.Theme.Accent })
@@ -6347,7 +6362,8 @@ function Uranium:CreateWindow(config)
                     value = txt
                     InputObj.Value = value
                     if not ValuesEqual(previous, value) then InputObj:NotifyChanged(value, previous) end
-                    if callback and (not finished or enterPressed) then
+                    local valid = InputObj:Validate()
+                    if valid and callback and (not finished or enterPressed) then
                         task.spawn(function() Uranium:SafeCallback("Control", callback, value) end)
                     end
                 end)
@@ -6367,7 +6383,8 @@ function Uranium:CreateWindow(config)
                         value = txt
                         InputObj.Value = value
                         if not ValuesEqual(previous, value) then InputObj:NotifyChanged(value, previous) end
-                        if callback then task.spawn(function() Uranium:SafeCallback("Control", callback, value) end) end
+                        local valid = InputObj:Validate()
+                        if valid and callback then task.spawn(function() Uranium:SafeCallback("Control", callback, value) end) end
                     end)
                 end
 
@@ -6389,6 +6406,8 @@ function Uranium:CreateWindow(config)
                 local maxCharacters = math.max(0, tonumber(cfg.MaxCharacters) or 0)
                 local callback = cfg.Callback
                 local finished = cfg.Finished == true
+                local validationRules = table.clone(cfg.Validation or {})
+                if maxCharacters > 0 and validationRules.MaxLength == nil then validationRules.MaxLength = maxCharacters end
 
                 local wrap = Create("Frame", {
                     Name = "TextArea_" .. title, BackgroundColor3 = Uranium.Theme.ElementBg,
@@ -6454,6 +6473,15 @@ function Uranium:CreateWindow(config)
                     return true
                 end
                 function obj:GetValue() return value end
+                function obj:Validate()
+                    local ok, message = Uranium.Validation.Validate(value, validationRules)
+                    self.ValidationMessage = ok and nil or message
+                    stroke.Color = ok and Uranium.Theme.ElementStroke or Uranium.Theme.Negative
+                    if not ok and cfg.OnValidationFailed then
+                        Uranium:SafeCallback("TextArea.Validation:" .. title, cfg.OnValidationFailed, value, message)
+                    end
+                    return ok, message
+                end
                 box:GetPropertyChangedSignal("Text"):Connect(function()
                     if programmaticUpdate then return end
                     if maxCharacters > 0 and #box.Text > maxCharacters then
@@ -6467,7 +6495,8 @@ function Uranium:CreateWindow(config)
                     if callback and not finished then Uranium:SafeCallback("TextArea:" .. title, callback, value) end
                 end)
                 box.FocusLost:Connect(function(enterPressed)
-                    if callback and (not finished or enterPressed) then Uranium:SafeCallback("TextArea:" .. title, callback, value) end
+                    local valid = obj:Validate()
+                    if valid and callback and (not finished or enterPressed) then Uranium:SafeCallback("TextArea:" .. title, callback, value) end
                 end)
                 RegisterItem(wrap, title .. " " .. (cfg.Placeholder or ""), obj, { Flag = cfg.Flag, Title = title, Description = cfg.Description, _TitleLabel = titleLabel, _DescriptionLabel = descriptionLabel, Tooltip = cfg.Tooltip })
                 return obj
