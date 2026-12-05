@@ -2482,7 +2482,7 @@ function Uranium:CreateWindow(config)
         Uranium:_BindTheme(panelStroke, "Color", "CardStroke")
         local title = Create("TextLabel", {
             BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 16),
-            Size = UDim2.new(1, -36, 0, 24), FontFace = Uranium.Fonts.Bold,
+            Size = UDim2.new(1, -64, 0, 24), FontFace = Uranium.Fonts.Bold,
             Text = cfg.Title or "Confirmation", TextColor3 = Uranium.Theme.TextPrimary,
             TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 152, Parent = panel,
         })
