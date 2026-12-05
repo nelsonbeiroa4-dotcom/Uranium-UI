@@ -3018,6 +3018,7 @@ function Uranium:CreateWindow(config)
             self.Closed = true
             if self.EscapeConnection then self.EscapeConnection:Disconnect() end
             if self.SearchConnection then self.SearchConnection:Disconnect() end
+            if Window._CommandPalette == self then Window._CommandPalette = nil end
             if overlay and overlay.Parent then overlay:Destroy() end
         end
         local commands = table.clone(self._Commands)
@@ -4883,7 +4884,7 @@ function Uranium:CreateWindow(config)
                     Window:_NotifyModulesChanged()
                 end
 
-                RegisterItem(row, title .. " " .. (desc or ""), ToggleObj, { Flag = cfg.Flag, Title = title, Description = desc, _TitleLabel = tLbl })
+                RegisterItem(row, title .. " " .. (desc or ""), ToggleObj, { Flag = cfg.Flag, Title = title, Description = desc, _TitleLabel = tLbl, Tooltip = cfg.Tooltip, Dependency = cfg.Dependency, ContextMenu = cfg.ContextMenu })
                 return ToggleObj
             end
             
@@ -5022,7 +5023,7 @@ function Uranium:CreateWindow(config)
                 if cfg.Flag then
                     Uranium.Flags[cfg.Flag] = SliderObj
                 end
-                RegisterItem(box, title, SliderObj, { Flag = cfg.Flag, Title = title, _TitleLabel = sTitle })
+                RegisterItem(box, title, SliderObj, { Flag = cfg.Flag, Title = title, _TitleLabel = sTitle, Tooltip = cfg.Tooltip, Dependency = cfg.Dependency, ContextMenu = cfg.ContextMenu })
                 return SliderObj
             end
 
@@ -5262,7 +5263,7 @@ function Uranium:CreateWindow(config)
                 if cfg.Flag then
                     Uranium.Flags[cfg.Flag] = DropdownObj
                 end
-                RegisterItem(container, title .. " " .. table.concat(values, " "), DropdownObj, { Flag = cfg.Flag, Title = title })
+                RegisterItem(container, title .. " " .. table.concat(values, " "), DropdownObj, { Flag = cfg.Flag, Title = title, Tooltip = cfg.Tooltip, Dependency = cfg.Dependency, ContextMenu = cfg.ContextMenu })
                 return DropdownObj
             end
 
@@ -5746,7 +5747,7 @@ function Uranium:CreateWindow(config)
                 if cfg.Flag then
                     Uranium.Flags[cfg.Flag] = DropdownObj
                 end
-                RegisterItem(container, title .. " " .. table.concat(values, " "), DropdownObj, { Flag = cfg.Flag, Title = title })
+                RegisterItem(container, title .. " " .. table.concat(values, " "), DropdownObj, { Flag = cfg.Flag, Title = title, Tooltip = cfg.Tooltip, Dependency = cfg.Dependency, ContextMenu = cfg.ContextMenu })
                 return DropdownObj
             end
 
@@ -6171,7 +6172,7 @@ function Uranium:CreateWindow(config)
                 if cfg.Flag then
                     Uranium.Flags[cfg.Flag] = PlayerListObj
                 end
-                RegisterItem(wrap, title .. " players list target", PlayerListObj, { Flag = cfg.Flag, Title = title })
+                RegisterItem(wrap, title .. " players list target", PlayerListObj, { Flag = cfg.Flag, Title = title, Tooltip = cfg.Tooltip, Dependency = cfg.Dependency, ContextMenu = cfg.ContextMenu })
                 return PlayerListObj
             end
 
@@ -6419,7 +6420,7 @@ function Uranium:CreateWindow(config)
                 if cfg.Flag then
                     Uranium.Flags[cfg.Flag] = InputObj
                 end
-                RegisterItem(row, title .. " " .. placeholder, InputObj, { Flag = cfg.Flag, Title = title, _TitleLabel = iTitle })
+                RegisterItem(row, title .. " " .. placeholder, InputObj, { Flag = cfg.Flag, Title = title, _TitleLabel = iTitle, Tooltip = cfg.Tooltip, Dependency = cfg.Dependency, ContextMenu = cfg.ContextMenu })
                 return InputObj
             end
 
@@ -6607,7 +6608,7 @@ function Uranium:CreateWindow(config)
                     local parsed = tonumber(rawText)
                     if parsed then obj:SetValue(parsed) else field.Text = tostring(value) .. suffix end
                 end)
-                RegisterItem(row, title, obj, { Flag = cfg.Flag, Title = title, _TitleLabel = titleLabel, Tooltip = cfg.Tooltip })
+                RegisterItem(row, title, obj, { Flag = cfg.Flag, Title = title, _TitleLabel = titleLabel, Tooltip = cfg.Tooltip, Dependency = cfg.Dependency, ContextMenu = cfg.ContextMenu })
                 return obj
             end
 
@@ -6658,7 +6659,7 @@ function Uranium:CreateWindow(config)
                         if cfg.Callback then Uranium:SafeCallback("ImageButton:" .. title, cfg.Callback) end
                     end)
                 end
-                RegisterItem(image, title, obj, { Title = title, Tooltip = cfg.Tooltip })
+                RegisterItem(image, title, obj, { Title = title, Tooltip = cfg.Tooltip, Dependency = cfg.Dependency, ContextMenu = cfg.ContextMenu })
                 return obj
             end
 
@@ -6750,7 +6751,7 @@ function Uranium:CreateWindow(config)
                 end
                 header.MouseButton1Click:Connect(function() obj:SetExpanded(not expanded) end)
                 obj:SetExpanded(expanded)
-                RegisterItem(wrap, title, obj, { Title = title, _TitleLabel = label, Tooltip = cfg.Tooltip })
+                RegisterItem(wrap, title, obj, { Title = title, _TitleLabel = label, Tooltip = cfg.Tooltip, Dependency = cfg.Dependency, ContextMenu = cfg.ContextMenu })
                 return obj
             end
 
@@ -7050,7 +7051,6 @@ function Uranium:CreateWindow(config)
                     Create("UIListLayout", {
                         FillDirection = horizontal and Enum.FillDirection.Horizontal or Enum.FillDirection.Vertical,
                         Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder,
-                        Wraps = horizontal,
                     }),
                 })
                 local obj = { Type = "RadioGroup", Value = value, Options = options }
@@ -7625,7 +7625,7 @@ function Uranium:CreateWindow(config)
                 if cfg.Flag then
                     Uranium.Flags[cfg.Flag] = KeyObj
                 end
-                RegisterItem(row, title, KeyObj, { Flag = cfg.Flag, Title = title })
+                RegisterItem(row, title, KeyObj, { Flag = cfg.Flag, Title = title, Tooltip = cfg.Tooltip, Dependency = cfg.Dependency, ContextMenu = cfg.ContextMenu })
                 return KeyObj
             end
 
@@ -7874,7 +7874,7 @@ function Uranium:CreateWindow(config)
                 if cfg.Flag then
                     Uranium.Flags[cfg.Flag] = ColorObj
                 end
-                RegisterItem(wrap, title, ColorObj, { Flag = cfg.Flag, Title = title })
+                RegisterItem(wrap, title, ColorObj, { Flag = cfg.Flag, Title = title, Tooltip = cfg.Tooltip, Dependency = cfg.Dependency, ContextMenu = cfg.ContextMenu })
                 return ColorObj
             end
 
