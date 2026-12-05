@@ -465,11 +465,21 @@ local AdvancedSec = SettingsTab:AddSection({
 
 local Notes = AdvancedSec:AddTextArea({
     Title = "Session Notes",
+    Description = "A multiline input with a live character counter.",
     Placeholder = "Write a short note...",
     Default = "Uranium UI",
     MaxCharacters = 180,
     CharacterCounter = true,
     Flag = "DemoNotes",
+    Tooltip = { Text = "Saved in the current config", Position = "Top", Delay = 0.3 },
+})
+
+AdvancedSec:AddImage({
+    Title = "Uranium",
+    Image = "rbxassetid://86109037385872",
+    Height = 72,
+    AspectRatio = 1,
+    HoverEffect = true,
 })
 
 local Amount = AdvancedSec:AddNumericInput({
@@ -486,6 +496,7 @@ local Amount = AdvancedSec:AddNumericInput({
 
 local AdvancedFoldout = AdvancedSec:AddCollapsible({
     Title = "Dynamic controls",
+    Icon = "sliders-horizontal",
     DefaultExpanded = false,
 })
 AdvancedFoldout:AddLabel("This content can be expanded without changing the existing Bento layout.")
