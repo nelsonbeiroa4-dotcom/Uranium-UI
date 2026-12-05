@@ -2652,6 +2652,18 @@ function Uranium:CreateWindow(config)
         if self._Unloaded then return end
         self._Unloaded = true
         self:_Emit("Unload", self)
+        for _, tab in ipairs(self._Tabs) do
+            for _, section in ipairs(tab._Sections) do
+                for index = #section._Items, 1, -1 do
+                    local item = section._Items[index]
+                    if item.Component and item.Component.Destroy then
+                        pcall(function() item.Component:Destroy() end)
+                    elseif item.Frame and item.Frame.Parent then
+                        pcall(function() item.Frame:Destroy() end)
+                    end
+                end
+            end
+        end
         if self._Events then
             for _, signal in pairs(self._Events) do signal:Destroy() end
             table.clear(self._Events)
