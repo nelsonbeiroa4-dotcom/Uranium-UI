@@ -11,7 +11,7 @@
 ## Quick start
 
 ```lua
-local repo = "https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/refs/heads/main/src/"
+local repo = "https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/main/src/"
 local Uranium = loadstring(game:HttpGet(repo .. "Uranium.lua"))()
 
 local Window = Uranium:CreateWindow({
@@ -115,7 +115,19 @@ Sections support `Side = "Left"`, `"Right"`, or `"Full"`. When omitted, Uranium 
 | `AddInput` | Title, Placeholder, Default, Numeric, Finished, Flag, Callback | Input control |
 | `AddTextArea` | Title, Description, Placeholder, Default, MaxCharacters, CharacterCounter, Finished, Flag, Callback | TextArea control |
 | `AddNumericInput` | Title, Min, Max, Default, Step, Decimals, Suffix, Flag, Callback | Numeric input |
+| `AddStepper` | Same as AddNumericInput | Numeric input alias |
+| `AddRadioGroup` | Title, Options/Values, Default, Layout, Flag, Callback | Single-choice options |
+| `AddSegmentedControl` | Title, Options/Values, Default, Flag, Callback | Compact option selector |
+| `AddSearchBox` | Title, Placeholder, Default, Validation, Flag, Callback | Validated search/input |
+| `AddGroupbox` | Title, Tooltip | Nested script controls |
+| `AddTabbox` | Title | Tabbed groupbox |
+| `AddDataTable` | Title, Columns, Data, Searchable, Sortable, Height, Callback | Searchable data rows |
+| `AddTreeView` | Title, Nodes, Height, Flag, Callback | Hierarchical options |
+| `AddLog` | Title, Height, MaxEntries, AutoScroll, OnEntry | Script text log |
+| `AddRichText` | Title, Content, RichText | Formatted script information |
+| `AddCustom` | Registered component name, config | Custom registered component |
 | `AddKeybind` | Title, Default, Mode, Flag, Callback, ChangedCallback | Keybind control |
+| `AddKeyPicker` | Same as AddKeybind | Keybind alias |
 | `AddColorPicker` | Title, Default, Flag, Callback | Color picker |
 | `AddProgress` | Title, Value, Max, Suffix, Color | Progress control |
 | `AddImage` | Title, Image, Size/Height, AspectRatio, CornerRadius, Callback, Tooltip | Image control |
@@ -187,6 +199,255 @@ dialog:SetDescription("Please confirm this action.")
 
 `Window:ShowDialog(config)` is an alias for `Window:CreateDialog(config)`. A dialog can receive a `Content` callback: `Content = function(contentFrame, dialog) ... end`.
 
+## Dependencies between controls
+
+A control can be shown/hidden or disabled based on a Flag, another control, or a predicate:
+
+```lua
+local Master = Section:AddToggle({
+    Title = "Enable advanced options",
+    Flag = "AdvancedEnabled",
+})
+
+local Dependent = Section:AddSlider({
+    Title = "Advanced amount",
+    Min = 0, Max = 100, Default = 25,
+    Dependency = { Flag = "AdvancedEnabled", Value = true },
+    DependencyOptions = { Mode = "Disable" },
+})
+
+-- Shorthand: treat a Flag as true when no expected Value is supplied.
+local AnotherControl = Section:AddInput({
+    Title = "Only when enabled",
+    Dependency = "AdvancedEnabled",
+})
+```
+
+Dependency modes:
+- Default: hide the control until the dependency is satisfied.
+- `DependencyOptions = { Mode = "Disable" }`: keep it visible but disable interaction.
+
+A predicate can also be supplied: `Dependency = function(states, control) return states.AdvancedEnabled == true end`.
+
+## Groups and nested controls
+
+```lua
+local Group = Section:AddGroupbox({ Title = "Reconnect" })
+Group:AddToggle({ Title = "Auto reconnect", Flag = "AutoReconnect" })
+Group:AddInput({ Title = "Delay", Default = "5", Flag = "ReconnectDelay" })
+Group:AddDropdown({
+    Title = "Strategy",
+    Values = { "Fast", "Balanced", "Safe" },
+    Default = "Balanced",
+    Flag = "ReconnectStrategy",
+})
+
+local Tabs = Section:AddTabbox({ Title = "Profiles" })
+local General = Tabs:AddTab("General")
+General:AddToggle({ Title = "Profile A", Flag = "ProfileA" })
+local Advanced = Tabs:AddTab("Advanced")
+Advanced:AddInput({ Title = "Identifier", Flag = "Identifier" })
+```
+
+Groupbox and Tabbox are intended for organizing script options. They retain the same control callbacks, Flags, lifecycle methods, dependencies and tooltips.
+
+## Data controls for scripts
+
+```lua
+local Table = Section:AddDataTable({
+    Title = "Targets",
+    Columns = {
+        { Title = "Name", Key = "Name", Width = 0.6 },
+        { Title = "User ID", Key = "UserId", Width = 0.4 },
+    },
+    Data = {
+        { Name = "PlayerOne", UserId = 123 },
+        { Name = "PlayerTwo", UserId = 456 },
+    },
+    Searchable = true,
+    Sortable = true,
+    Callback = function(row) print(row.Name) end,
+})
+
+Table:SetData({ { Name = "NewTarget", UserId = 789 } })
+Table:SetSort("UserId", false)
+
+local Tree = Section:AddTreeView({
+    Title = "Options",
+    Nodes = {
+        {
+            Id = "movement",
+            Title = "Movement",
+            Children = {
+                { Id = "speed", Title = "Speed", Value = "speed" },
+                { Id = "jump", Title = "Jump", Value = "jump" },
+            },
+        },
+    },
+    Callback = function(node) print(node.Title) end,
+})
+Tree:ExpandAll()
+Tree:SetValue("speed")
+
+local Log = Section:AddLog({ Title = "Script log", MaxEntries = 100 })
+Log:Append("Connected to server", "Success")
+Log:Append("Retrying request", "Warning")
+local entries = Log:GetEntries()
+```
+
+These components are intended for managing script-owned data, options, targets and text output. Uranium does not add charting, 3D scene viewers or game-world visualizers as part of this toolkit.
+
+## Commands and context menus
+
+The command palette opens with **Ctrl + K**. It includes built-in navigation and module actions plus commands registered by the script.
+
+```lua
+local command = Window:RegisterCommand({
+    Name = "Print active modules",
+    Description = "Show active script modules",
+    Category = "Developer",
+    Keywords = "debug modules",
+    Callback = function()
+        local count, total, names = Window:GetActiveModules()
+        print(count, total, table.concat(names, ", "))
+    end,
+})
+
+-- Open it from a button or another action:
+Window:OpenCommandPalette()
+Window:ExecuteCommand("Print active modules")
+
+-- Remove the custom command when it is no longer needed:
+command:Destroy()
+```
+
+Components can define a right-click context menu:
+
+```lua
+Section:AddToggle({
+    Title = "Auto reconnect",
+    Flag = "AutoReconnect",
+    ContextMenu = {
+        { Title = "Enable", Callback = function() Uranium.Flags.AutoReconnect:SetValue(true) end },
+        { Title = "Disable", Style = "Danger", Callback = function() Uranium.Flags.AutoReconnect:SetValue(false) end },
+    },
+})
+```
+
+You can also open a menu directly with `Window:ShowContextMenu(items, position)`.
+
+## Custom components and local plugins
+
+Register a component factory once and add instances to any section:
+
+```lua
+Uranium:RegisterComponent("ScriptAction", function(context, config)
+    local button = context.Create("TextButton", {
+        Parent = context.Parent,
+        Size = UDim2.new(1, 0, 0, 32),
+        Text = config.Title or "Run action",
+    })
+    local control = { Type = "CustomAction", Value = false }
+    function control:SetValue(value) self.Value = value == true end
+    function control:GetValue() return self.Value end
+    return { Frame = button, Control = control, SearchText = config.Title }
+end)
+
+local Custom = Section:AddCustom("ScriptAction", { Title = "Custom action" })
+```
+
+Plugins are local Lua tables; Uranium does not automatically download or execute arbitrary plugin code. Plugins can register custom component types and subscribe to Uranium events:
+
+```lua
+Window:LoadPlugin("MyPlugin", {
+    Init = function(library, context)
+        local connection = context.On("CommandRegistered", function(command)
+            print("Registered:", command.Name)
+        end)
+        return function()
+            connection:Disconnect()
+        end
+    end,
+})
+```
+
+A plugin can be unloaded with `Window:UnloadPlugin(name)`. Window unload runs plugin cleanup callbacks and disconnects the plugin's registered event connections.
+
+## Validation, localization and diagnostics
+
+```lua
+local Input = Section:AddInput({
+    Title = "Server code",
+    Validation = {
+        Required = true,
+        MinLength = 3,
+        MaxLength = 12,
+        Pattern = "^[%w_]+$",
+        PatternMessage = "Use letters, numbers and underscores only",
+    },
+    OnValidationFailed = function(value, reason) warn(reason) end,
+})
+
+local ok, normalized = Uranium.Validation.Number("25", 0, 100)
+
+Uranium:RegisterLocale("en", { connected = "Connected" })
+Uranium:RegisterLocale("es", { connected = "Conectado" })
+Uranium:SetLocale("es")
+print(Uranium:T("connected"))
+
+local diagnostics = Uranium:GetDiagnostics(Window)
+local performance = Uranium:GetPerformanceStats()
+print(diagnostics.Components, diagnostics.Connections, performance.CallbackErrors)
+```
+
+Validation helpers include `Required`, `Number`, `Length`, `OneOf` and `Validate`. `GetPerformanceStats()` reports callback counts, errors and execution time; it does not draw graphs or overlays.
+
+## Notifications
+
+```lua
+local notification = Uranium:Notify({
+    Title = "Configuration ready",
+    Content = "Choose an action.",
+    Persistent = true,
+    Actions = {
+        { Title = "Continue", Primary = true, Callback = function(handle) handle:Dismiss() end },
+        { Title = "Later", Callback = function() print("Deferred") end },
+    },
+})
+
+notification:Update("Configuration loaded")
+notification:SetProgress(0.75)
+notification:Dismiss()
+
+local history = Uranium:GetNotificationHistory()
+Uranium:DismissAllNotifications()
+```
+
+## SaveManager history and autosave
+
+```lua
+-- Save() automatically snapshots an existing profile before overwriting it.
+SaveManager:SetHistoryLimit(20) -- Keep at most 20 snapshots per profile.
+SaveManager:Save("main")
+
+local versions = SaveManager:GetHistory("main")
+if versions[1] then
+    -- RestoreHistory also preserves the currently saved file as a snapshot.
+    SaveManager:RestoreHistory("main", versions[1])
+end
+
+local ok, diff = SaveManager:CompareConfigs("main", "backup")
+if ok then
+    print("Added:", #diff.Added, "Changed:", #diff.Changed, "Removed:", #diff.Removed)
+end
+
+-- Autosave is opt-in. The handle can be stopped manually and is stopped on Window unload.
+local autosave = SaveManager:StartAutosave(120, "main", Window)
+-- autosave:Stop()
+```
+
+Configs are versioned. `RegisterMigration(version, callback)` lets a script register additional migrations; built-in migrations normalize older payloads to the current SaveManager schema.
+
 ## State and events
 
 Every flagged control is registered with both `Uranium.Flags` and `Uranium.StateManager`.
@@ -238,6 +499,8 @@ local customTheme = Uranium:CreateTheme({
 
 The `Default` text size and corner radius values, `Transparency.Background` / `Transparency.Image`, `Custom.Font`, `Custom.ShadowImage` / `Custom.ShadowTransparency`, and animation settings are applied to existing UI instances. Other keys are retained as metadata for addons and custom components.
 
+The ThemeManager now exposes these settings as controls in its optional Theme Studio section: global text size, corner radius, background transparency, animation enable/speed and interface font. Importing or applying a saved theme also updates those controls so the editor does not drift out of sync.
+
 `Uranium:OnThemeChanged(callback)` subscribes to theme updates. Existing ThemeManager compatibility is retained.
 
 ## Stats and notifications
@@ -275,13 +538,19 @@ src/
 ├── Watermark.lua
 └── KeybindList.lua
 examples/
-└── Example.lua
+├── Example.lua
+tests/
+└── ScriptToolkitSmokeTest.lua
 ```
 
 ## Compatibility and limitations
 
 - Existing method names and the original Dark Bento layout are retained.
 - The current core remains a single distributable `Uranium.lua`; the addon files remain separate.
+- Stepper and KeyPicker are convenience aliases for NumericInput and Keybind.
+- Groupbox/Tabbox, command palette, contexts and data controls are designed for script options, actions and script-managed records.
+- SaveManager v3 adds built-in config migrations, capped version snapshots (20 by default), profile comparison and opt-in autosave.
+- Advanced plugins are registered as local tables and are unloaded with their connections; no plugin source is automatically fetched by the plugin manager.
 - `SetTooltip` creates a contextual tooltip for table-backed controls.
 - Responsive scaling and compact-column behavior were already present; the new options make them configurable.
 - Theme metadata groups are stored and emitted through theme events; arbitrary custom metadata does not automatically restyle every existing instance.

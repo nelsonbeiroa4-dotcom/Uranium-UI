@@ -1,5 +1,5 @@
 --[[
-    Uranium UI - Advanced ThemeManager v2.5
+    Uranium UI - Advanced ThemeManager v2.7.0
     Live theme editor, built-in presets, JSON persistence & clipboard share
 ]]
 
@@ -11,6 +11,8 @@ local ThemeManager = {
     CurrentPreset = "Uranium Lime",
     _Pickers = {},
     _UpdatingPickers = false,
+    _AdvancedControls = {},
+    _UpdatingAdvanced = false,
 }
 
 ThemeManager.ThemeFields = {
@@ -186,6 +188,32 @@ function ThemeManager:_SyncPickersFromLibrary()
     self._UpdatingPickers = false
 end
 
+function ThemeManager:_SyncAdvancedControls()
+    if not self.Library then return end
+    local theme = self.Library.Theme
+    local sizes = theme.TextSizes or {}
+    local corners = theme.CornerRadii or {}
+    local transparency = theme.Transparency or {}
+    local animations = theme.Animations or {}
+    local custom = theme.Custom or {}
+    local values = {
+        TextSize = sizes.Default or 12,
+        CornerRadius = corners.Default or 10,
+        BackgroundTransparency = transparency.Background or 0,
+        AnimationsEnabled = animations.Enabled ~= false,
+        AnimationSpeed = animations.Speed or 1,
+        Font = custom.Font or "Gotham",
+    }
+    if typeof(values.Font) == "EnumItem" then values.Font = values.Font.Name end
+    self._UpdatingAdvanced = true
+    for key, control in pairs(self._AdvancedControls or {}) do
+        if control and type(control.SetValue) == "function" and values[key] ~= nil then
+            pcall(function() control:SetValue(values[key], true) end)
+        end
+    end
+    self._UpdatingAdvanced = false
+end
+
 function ThemeManager:ApplyThemeTable(rawTable)
     if not self.Library or type(rawTable) ~= "table" then return false end
     local parsed = {}
@@ -195,10 +223,13 @@ function ThemeManager:ApplyThemeTable(rawTable)
         elseif type(v) == "string" then
             local col = HexToColor(v)
             if col then parsed[k] = col end
+        elseif type(v) == "table" and (k == "TextSizes" or k == "CornerRadii" or k == "Transparency" or k == "Animations" or k == "Custom") then
+            parsed[k] = table.clone(v)
         end
     end
     self.Library:ApplyTheme(parsed)
     self:_SyncPickersFromLibrary()
+    self:_SyncAdvancedControls()
     return true
 end
 
@@ -217,6 +248,18 @@ function ThemeManager:ExportThemeJSON()
         if typeof(col) == "Color3" then
             out[field.Key] = ColorToHex(col)
         end
+    end
+    for _, key in ipairs({ "TextSizes", "CornerRadii", "Transparency", "Animations" }) do
+        local value = self.Library.Theme[key]
+        if type(value) == "table" then out[key] = table.clone(value) end
+    end
+    local custom = self.Library.Theme.Custom
+    if type(custom) == "table" then
+        local customCopy = table.clone(custom)
+        if typeof(customCopy.Font) == "EnumItem" or typeof(customCopy.Font) == "Font" then
+            customCopy.Font = tostring(customCopy.Font):gsub("^Enum%.Font%.", "")
+        end
+        out.Custom = customCopy
     end
     return HttpService:JSONEncode(out)
 end
@@ -353,6 +396,81 @@ function ThemeManager:ApplyToTab(tab)
     end
 
     sec:AddDivider()
+
+    -- Advanced script UI settings. These controls are optional and only affect theme metadata.
+    self._AdvancedControls = {}
+    self._UpdatingAdvanced = false
+    sec:AddParagraph({
+        Title = "Advanced Appearance",
+        Content = "Fine-tune text size, corner radius, transparency, fonts and animation speed.",
+    })
+
+    local themeSizes = self.Library.Theme.TextSizes or {}
+    self._AdvancedControls.TextSize = sec:AddNumericInput({
+        Title = "Global Text Size",
+        Min = 8, Max = 18, Step = 1, Decimals = 0,
+        Default = themeSizes.Default or 12,
+        Flag = "__ThemeTextSize",
+        Callback = function(value)
+            if not self._UpdatingAdvanced then self.Library:ApplyTheme({ TextSizes = { Default = value } }) end
+        end,
+    })
+
+    local themeCorners = self.Library.Theme.CornerRadii or {}
+    self._AdvancedControls.CornerRadius = sec:AddNumericInput({
+        Title = "Corner Radius",
+        Min = 0, Max = 20, Step = 1, Decimals = 0,
+        Default = themeCorners.Default or 10,
+        Suffix = " px",
+        Flag = "__ThemeCornerRadius",
+        Callback = function(value)
+            if not self._UpdatingAdvanced then self.Library:ApplyTheme({ CornerRadii = { Default = value } }) end
+        end,
+    })
+
+    local themeTransparency = self.Library.Theme.Transparency or {}
+    self._AdvancedControls.BackgroundTransparency = sec:AddNumericInput({
+        Title = "Background Transparency",
+        Min = 0, Max = 0.5, Step = 0.05, Decimals = 2,
+        Default = themeTransparency.Background or 0,
+        Flag = "__ThemeBackgroundTransparency",
+        Callback = function(value)
+            if not self._UpdatingAdvanced then self.Library:ApplyTheme({ Transparency = { Background = value } }) end
+        end,
+    })
+
+    local animationSettings = self.Library.Theme.Animations or {}
+    self._AdvancedControls.AnimationsEnabled = sec:AddToggle({
+        Title = "Enable Animations",
+        Default = animationSettings.Enabled ~= false,
+        Flag = "__ThemeAnimationsEnabled",
+        Callback = function(enabled)
+            if not self._UpdatingAdvanced then self.Library:ApplyTheme({ Animations = { Enabled = enabled } }) end
+        end,
+    })
+
+    self._AdvancedControls.AnimationSpeed = sec:AddNumericInput({
+        Title = "Animation Speed",
+        Min = 0.25, Max = 4, Step = 0.25, Decimals = 2,
+        Default = animationSettings.Speed or 1,
+        Flag = "__ThemeAnimationSpeed",
+        Callback = function(value)
+            if not self._UpdatingAdvanced then self.Library:ApplyTheme({ Animations = { Speed = value } }) end
+        end,
+    })
+
+    local fontChoices = { "Gotham", "GothamMedium", "GothamBold", "Code", "RobotoMono", "Arial" }
+    local currentFont = (self.Library.Theme.Custom and self.Library.Theme.Custom.Font) or "Gotham"
+    if typeof(currentFont) == "EnumItem" then currentFont = currentFont.Name end
+    self._AdvancedControls.Font = sec:AddDropdown({
+        Title = "Interface Font",
+        Values = fontChoices,
+        Default = tostring(currentFont),
+        Flag = "__ThemeFont",
+        Callback = function(fontName)
+            if not self._UpdatingAdvanced then self.Library:ApplyTheme({ Custom = { Font = fontName } }) end
+        end,
+    })
 
     -- Custom Theme File Management
     local themeNameInput = sec:AddInput({
