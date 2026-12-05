@@ -4568,6 +4568,8 @@ function Uranium:CreateWindow(config)
                         local tooltipDelay = math.max(0, tonumber(tooltipConfig.Delay) or 0.25)
                         local tooltipDuration = math.max(0, tonumber(tooltipConfig.Duration) or 0)
                         local tooltipPosition = tostring(tooltipConfig.Position or "Top")
+                        local followCursor = tooltipConfig.FollowCursor == true or tooltipPosition == "Cursor"
+                        if tooltipPosition == "Cursor" then tooltipPosition = "Top" end
                         if tooltipPosition ~= "Top" and tooltipPosition ~= "Bottom"
                             and tooltipPosition ~= "Left" and tooltipPosition ~= "Right" then
                             tooltipPosition = "Top"
@@ -4593,8 +4595,8 @@ function Uranium:CreateWindow(config)
                         Uranium:_BindTheme(tipLabel, "TextColor3", "TextPrimary")
                         self._TooltipFrame = tip
                         local target = self._Frame
-                        local followCursor = tooltipConfig.FollowCursor == true or tooltipPosition == "Cursor"
-                        if tooltipPosition == "Cursor" then tooltipPosition = "Top" end
+                        local cursorConnection = nil
+                        local hovered = false
 
                         local function getWindowBounds()
                             local windowPosition = MainFrame.AbsolutePosition
@@ -4616,8 +4618,8 @@ function Uranium:CreateWindow(config)
                             local x = mouse.X + gap
                             local y = mouse.Y + gap
 
-                            -- Place below/right of the pointer when possible.
-                            -- Flip above/left if there is not enough room.
+                            -- Prefer below/right of the pointer, then flip when
+                            -- the tooltip would leave the Uranium window.
                             if x > maxX then x = mouse.X - tipSize.X - gap end
                             if y > maxY then y = mouse.Y - tipSize.Y - gap end
 
@@ -4627,14 +4629,26 @@ function Uranium:CreateWindow(config)
                             )
                         end
 
-                        local hovered = false
+                        local function disconnectCursor()
+                            if cursorConnection then
+                                if self._Connections then
+                                    self._Connections:Remove(cursorConnection, false)
+                                end
+                                pcall(function() cursorConnection:Disconnect() end)
+                                cursorConnection = nil
+                            end
+                        end
+
                         local function hide()
+                            hovered = false
                             self._TooltipGeneration += 1
+                            disconnectCursor()
                             tip.Visible = false
                         end
 
                         local function show()
-                            if tip.Visible then return end
+                            if hovered then return end
+                            hovered = true
                             local generation = self._TooltipGeneration
                             task.delay(tooltipDelay, function()
                                 if self._Destroyed or not target.Parent
@@ -4645,6 +4659,9 @@ function Uranium:CreateWindow(config)
                                 if followCursor then
                                     tip.Visible = true
                                     updateCursorPosition()
+                                    disconnectCursor()
+                                    cursorConnection = RunService.RenderStepped:Connect(updateCursorPosition)
+                                    if self._Connections then self._Connections:Add(cursorConnection) end
                                 else
                                     local targetPosition = target.AbsolutePosition
                                     local targetSize = target.AbsoluteSize
@@ -4695,45 +4712,18 @@ function Uranium:CreateWindow(config)
 
                                 if tooltipDuration > 0 then
                                     task.delay(tooltipDuration, function()
-                                        if generation == self._TooltipGeneration then
-                                            tip.Visible = false
-                                        end
+                                        if generation == self._TooltipGeneration then hide() end
                                     end)
                                 end
                             end)
                         end
 
-                        -- Use a bounds-based hover check on RenderStepped instead
-                        -- of GuiObject.MouseEnter/MouseLeave. TextBox children and
-                        -- overlay GUI layers can otherwise make those events flaky.
-                        -- The same loop follows the cursor while the tooltip is open.
-                        local hoverConnection = RunService.RenderStepped:Connect(function()
-                            if self._Destroyed or not target.Parent or not MainFrame.Visible then
-                                if hovered then
-                                    hovered = false
-                                    hide()
-                                end
-                                return
-                            end
-
-                            local mouse = UserInputService:GetMouseLocation()
-                            local position = target.AbsolutePosition
-                            local size = target.AbsoluteSize
-                            local inside = target.Visible
-                                and mouse.X >= position.X and mouse.X <= position.X + size.X
-                                and mouse.Y >= position.Y and mouse.Y <= position.Y + size.Y
-
-                            if inside and not hovered then
-                                hovered = true
-                                show()
-                            elseif not inside and hovered then
-                                hovered = false
-                                hide()
-                            elseif inside and followCursor and tip.Visible then
-                                updateCursorPosition()
-                            end
-                        end)
-                        if self._Connections then self._Connections:Add(hoverConnection) end
+                        -- Use the target's own hover events to detect entry/exit;
+                        -- only the cursor-follow animation runs on RenderStepped.
+                        local manager = self._Connections
+                        local enter = target.MouseEnter:Connect(show)
+                        local leave = target.MouseLeave:Connect(hide)
+                        if manager then manager:Add(enter); manager:Add(leave) end
                         return true
                     end
                     function component:SetDependency(dependency, options)
