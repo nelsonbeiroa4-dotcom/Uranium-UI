@@ -224,11 +224,11 @@ Existing color theme keys remain supported. Custom theme groups can also be stor
 Uranium:ApplyTheme({
     Accent = Color3.fromRGB(163, 230, 53),
     WindowBg = Color3.fromRGB(13, 15, 13),
-    TextSizes = { Title = 16, Body = 12 },
-    CornerRadii = { Card = 14, Control = 9 },
-    Transparency = { Card = 0.1 },
+    TextSizes = { Default = 12 },
+    CornerRadii = { Default = 10 },
+    Transparency = { Background = 0.1, Image = 0 },
     Animations = { Enabled = true, Speed = 1 },
-    Custom = { Font = Enum.Font.Gotham },
+    Custom = { Font = Enum.Font.Gotham, ShadowTransparency = 0.55 },
 })
 
 local customTheme = Uranium:CreateTheme({
@@ -236,7 +236,7 @@ local customTheme = Uranium:CreateTheme({
 })
 ```
 
-The custom groups are theme metadata for consumers and addons. Only existing color bindings are automatically applied to current UI instances; custom font, corner, transparency and animation metadata must be consumed by components that support those options.
+The `Default` text size and corner radius values, `Transparency.Background` / `Transparency.Image`, `Custom.Font`, `Custom.ShadowImage` / `Custom.ShadowTransparency`, and animation settings are applied to existing UI instances. Other keys are retained as metadata for addons and custom components.
 
 `Uranium:OnThemeChanged(callback)` subscribes to theme updates. Existing ThemeManager compatibility is retained.
 
