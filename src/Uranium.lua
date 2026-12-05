@@ -4548,6 +4548,10 @@ function Uranium:CreateWindow(config)
                         local tooltipDelay = math.max(0, tonumber(tooltipConfig.Delay) or 0.25)
                         local tooltipDuration = math.max(0, tonumber(tooltipConfig.Duration) or 0)
                         local tooltipPosition = tostring(tooltipConfig.Position or "Top")
+                        if tooltipPosition ~= "Top" and tooltipPosition ~= "Bottom"
+                            and tooltipPosition ~= "Left" and tooltipPosition ~= "Right" then
+                            tooltipPosition = "Top"
+                        end
 
                         local tip = Create("Frame", {
                             Name = "UraniumTooltip", BackgroundColor3 = Uranium.Theme.CardBg,
