@@ -6697,6 +6697,10 @@ function Uranium:CreateWindow(config)
                 return obj
             end
 
+            function Section:AddStepper(cfg)
+                return self:AddNumericInput(cfg)
+            end
+
             -- ================================================================
             -- CONTROL: IMAGE / IMAGE BUTTON
             -- ================================================================
@@ -8013,6 +8017,10 @@ function Uranium:CreateWindow(config)
                 return KeyObj
             end
 
+            function Section:AddKeyPicker(cfg)
+                return self:AddKeybind(cfg)
+            end
+
             -- ================================================================
             -- CONTROL: COLOR PICKER (MOUSE + TOUCH)
             -- ================================================================
@@ -8260,6 +8268,65 @@ function Uranium:CreateWindow(config)
                 end
                 RegisterItem(wrap, title, ColorObj, { Flag = cfg.Flag, Title = title, Tooltip = cfg.Tooltip, Dependency = cfg.Dependency, ContextMenu = cfg.ContextMenu })
                 return ColorObj
+            end
+
+            -- ================================================================
+            -- CONTROL: RICH TEXT (SCRIPT INFORMATION)
+            -- ================================================================
+            function Section:AddRichText(cfg)
+                cfg = cfg or {}
+                local title = cfg.Title or ""
+                local content = tostring(cfg.Content or "")
+                local frame = Create("Frame", {
+                    Name = "RichText_" .. (title ~= "" and title or "Content"),
+                    BackgroundColor3 = Uranium.Theme.InputBg,
+                    BackgroundTransparency = 0.18,
+                    Size = UDim2.new(1, 0, 0, 0),
+                    AutomaticSize = Enum.AutomaticSize.Y,
+                    ZIndex = 8, Parent = body,
+                }, {
+                    Create("UIPadding", {
+                        PaddingTop = UDim.new(0, 9), PaddingBottom = UDim.new(0, 9),
+                        PaddingLeft = UDim.new(0, 11), PaddingRight = UDim.new(0, 11),
+                    }),
+                    Create("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }),
+                })
+                AddCorner(frame, 8)
+                local stroke = AddStroke(frame, Uranium.Theme.ElementStroke, 1, 0.65)
+                Uranium:_BindTheme(frame, "BackgroundColor3", "InputBg")
+                Uranium:_BindTheme(stroke, "Color", "ElementStroke")
+                local titleLabel
+                if title ~= "" then
+                    titleLabel = Create("TextLabel", {
+                        BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 16),
+                        FontFace = Uranium.Fonts.Bold, Text = title,
+                        TextColor3 = Uranium.Theme.TextPrimary, TextSize = 12,
+                        TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9, Parent = frame,
+                    })
+                    Uranium:_BindTheme(titleLabel, "TextColor3", "TextPrimary")
+                end
+                local bodyLabel = Create("TextLabel", {
+                    BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0),
+                    AutomaticSize = Enum.AutomaticSize.Y, FontFace = Uranium.Fonts.Regular,
+                    Text = content, RichText = cfg.RichText ~= false,
+                    TextColor3 = Uranium.Theme.TextSecondary, TextSize = 11,
+                    TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+                    ZIndex = 9, Parent = frame,
+                })
+                Uranium:_BindTheme(bodyLabel, "TextColor3", "TextSecondary")
+                local obj = { Type = "RichText", Value = content }
+                function obj:SetContent(nextContent)
+                    content = tostring(nextContent or "")
+                    obj.Value = content
+                    bodyLabel.Text = content
+                end
+                function obj:SetRichText(enabled) bodyLabel.RichText = enabled == true end
+                function obj:GetContent() return content end
+                RegisterItem(frame, title .. " " .. content, obj, {
+                    Title = title, Description = content, _TitleLabel = titleLabel, Tooltip = cfg.Tooltip,
+                    Dependency = cfg.Dependency, ContextMenu = cfg.ContextMenu,
+                })
+                return obj
             end
 
             -- ================================================================
