@@ -11,7 +11,7 @@
 ## Quick start
 
 ```lua
-local repo = "https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/refs/heads/main/src/"
+local repo = "https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/feature/script-toolkit-v2.7/src/"
 local Uranium = loadstring(game:HttpGet(repo .. "Uranium.lua"))()
 
 local Window = Uranium:CreateWindow({
@@ -497,6 +497,8 @@ local customTheme = Uranium:CreateTheme({
 ```
 
 The `Default` text size and corner radius values, `Transparency.Background` / `Transparency.Image`, `Custom.Font`, `Custom.ShadowImage` / `Custom.ShadowTransparency`, and animation settings are applied to existing UI instances. Other keys are retained as metadata for addons and custom components.
+
+The ThemeManager now exposes these settings as controls in its optional Theme Studio section: global text size, corner radius, background transparency, animation enable/speed and interface font. Importing or applying a saved theme also updates those controls so the editor does not drift out of sync.
 
 `Uranium:OnThemeChanged(callback)` subscribes to theme updates. Existing ThemeManager compatibility is retained.
 
