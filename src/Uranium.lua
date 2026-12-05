@@ -461,15 +461,44 @@ function Uranium:RegisterPlugin(name, plugin)
     assert(type(plugin) == "table", "Plugin must be a local table/module")
     if self.Plugins[name] then return false, "Plugin already registered: " .. name end
     if type(plugin.Init) ~= "function" then return false, "Plugin must expose Init(library, context)" end
-    local ok, cleanupOrError = self:SafeCallback("Plugin.Init:" .. name, plugin.Init, self, {
-        RegisterComponent = function(componentName, factory) return self:RegisterComponent(componentName, factory) end,
-        On = function(eventName, callback) return self:On(eventName, callback) end,
-    })
-    if not ok then return false, cleanupOrError end
+
+    local registeredComponents, connections = {}, {}
+    local context = {
+        RegisterComponent = function(componentName, factory)
+            local ok, message = self:RegisterComponent(componentName, factory)
+            if ok then table.insert(registeredComponents, componentName) end
+            return ok, message
+        end,
+        UnregisterComponent = function(componentName)
+            for index = #registeredComponents, 1, -1 do
+                if registeredComponents[index] == componentName then table.remove(registeredComponents, index) end
+            end
+            return self:UnregisterComponent(componentName)
+        end,
+        On = function(eventName, callback)
+            local connection = self:On(eventName, callback)
+            if connection then table.insert(connections, connection) end
+            return connection
+        end,
+        Emit = function(eventName, ...)
+            return self:Emit(eventName, ...)
+        end,
+        Notify = function(config)
+            return self:Notify(config)
+        end,
+    }
+    local ok, cleanupOrError = self:SafeCallback("Plugin.Init:" .. name, plugin.Init, self, context)
+    if not ok then
+        for _, connection in ipairs(connections) do pcall(function() connection:Disconnect() end) end
+        for _, componentName in ipairs(registeredComponents) do self:UnregisterComponent(componentName) end
+        return false, cleanupOrError
+    end
     self.Plugins[name] = {
         Name = name,
         Module = plugin,
         Cleanup = type(cleanupOrError) == "function" and cleanupOrError or nil,
+        Connections = connections,
+        Components = registeredComponents,
         LoadedAt = os.time(),
     }
     self:Emit("PluginLoaded", name)
@@ -480,6 +509,12 @@ function Uranium:UnregisterPlugin(name)
     local record = self.Plugins[name]
     if not record then return false end
     if record.Cleanup then pcall(record.Cleanup) end
+    for _, connection in ipairs(record.Connections or {}) do
+        pcall(function() connection:Disconnect() end)
+    end
+    for _, componentName in ipairs(record.Components or {}) do
+        self:UnregisterComponent(componentName)
+    end
     if type(record.Module.Unload) == "function" then
         self:SafeCallback("Plugin.Unload:" .. name, record.Module.Unload, self)
     end
