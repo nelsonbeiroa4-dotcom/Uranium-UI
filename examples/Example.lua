@@ -453,6 +453,70 @@ if KeybindList then
     end)
 end
 
+-- ============================================================================
+-- CORE API / LIFECYCLE DEMO
+-- ============================================================================
+local AdvancedSec = SettingsTab:AddSection({
+    Title = "Core API",
+    Subtitle = "New controls, state events and lifecycle helpers",
+    Icon = "layers",
+    Side = "Full",
+})
+
+local Notes = AdvancedSec:AddTextArea({
+    Title = "Session Notes",
+    Placeholder = "Write a short note...",
+    Default = "Uranium UI",
+    MaxCharacters = 180,
+    CharacterCounter = true,
+    Flag = "DemoNotes",
+})
+
+local Amount = AdvancedSec:AddNumericInput({
+    Title = "Test Amount",
+    Min = 0,
+    Max = 500,
+    Step = 5,
+    Decimals = 0,
+    Default = 25,
+    Suffix = " units",
+    Flag = "DemoAmount",
+    Callback = function(value) print("Numeric value:", value) end,
+})
+
+local AdvancedFoldout = AdvancedSec:AddCollapsible({
+    Title = "Dynamic controls",
+    DefaultExpanded = false,
+})
+AdvancedFoldout:AddLabel("This content can be expanded without changing the existing Bento layout.")
+AdvancedFoldout:AddButton({
+    Title = "Show confirmation",
+    Callback = function()
+        Window:CreateDialog({
+            Title = "Uranium Dialog",
+            Description = "The dialog uses the current theme and can run custom callbacks.",
+            Buttons = {
+                { Title = "Continue", Primary = true, Callback = function() print("Dialog confirmed") end },
+                { Title = "Cancel", Callback = function() print("Dialog cancelled") end },
+            },
+        })
+    end,
+})
+
+local stateConnection = Uranium:On("StateChanged", function(flag, value, previous)
+    print("[Uranium State]", flag, value, previous)
+end)
+
+local tabConnection = Window:On("TabChanged", function(newTab, previousTab)
+    print("[Uranium Tab]", newTab and newTab._Name, previousTab and previousTab._Name)
+end)
+
+Window:OnUnload(function()
+    if stateConnection then stateConnection:Disconnect() end
+    if tabConnection then tabConnection:Disconnect() end
+    print("[Uranium] Window resources released")
+end)
+
 UiSec:AddButton({
     Title = "Unload Uranium UI",
     Icon = "trash-2",
