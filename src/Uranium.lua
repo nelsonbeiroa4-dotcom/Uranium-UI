@@ -2442,7 +2442,7 @@ function Uranium:CreateWindow(config)
         })
         local panel = Create("Frame", {
             Name = "UraniumDialog", AnchorPoint = Vector2.new(0.5, 0.5),
-            Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(360, 190),
+            Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(360, cfg.Content and 260 or 190),
             BackgroundColor3 = Uranium.Theme.CardBg, ZIndex = 151, Parent = overlay,
         })
         AddCorner(panel, 14)
@@ -2466,15 +2466,20 @@ function Uranium:CreateWindow(config)
         Uranium:_BindTheme(description, "TextColor3", "TextSecondary")
         local content = Create("Frame", {
             BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 108),
-            Size = UDim2.new(1, -36, 0, 24), ZIndex = 152, Parent = panel,
+            Size = UDim2.new(1, -36, 0, cfg.Content and 66 or 20), ZIndex = 152, Parent = panel,
         })
-        local dialog = { Closed = false, Frame = panel, Content = content }
+        local buttonHolder = Create("Frame", {
+            BackgroundTransparency = 1, Position = UDim2.new(0, 18, 1, -46),
+            Size = UDim2.new(1, -36, 0, 30), ZIndex = 152, Parent = panel,
+        })
+        local dialog = { Closed = false, Frame = panel, Content = content, _Window = self }
         function dialog:SetTitle(text) title.Text = tostring(text or "") end
         function dialog:SetDescription(text) description.Text = tostring(text or "") end
         function dialog:Close(action)
             if self.Closed then return end
             self.Closed = true
             if type(cfg.OnClose) == "function" then Uranium:SafeCallback("Dialog.OnClose", cfg.OnClose, action) end
+            self._Window:_Emit("DialogClosed", self, action)
             if overlay and overlay.Parent then overlay:Destroy() end
         end
         local buttons = cfg.Buttons or {
@@ -2489,7 +2494,7 @@ function Uranium:CreateWindow(config)
                 Position = UDim2.new(0, (index - 1) * (width + gap), 0, 0),
                 Size = UDim2.fromOffset(width, 30), Text = buttonCfg.Title or ("Action " .. index),
                 FontFace = Uranium.Fonts.Medium, TextColor3 = buttonCfg.Primary and GetContrastColor(Uranium.Theme.Accent) or Uranium.Theme.TextPrimary,
-                TextSize = 12, ZIndex = 153, Parent = content,
+                TextSize = 12, ZIndex = 153, Parent = buttonHolder,
             })
             AddCorner(button, 7)
             if buttonCfg.Primary then Uranium:_BindTheme(button, "BackgroundColor3", "Accent") end
