@@ -6,7 +6,7 @@
     It does not replace visual/responsive testing on different screen sizes.
 ]]
 
-local base = "https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/feature/script-toolkit-v2.7/src/"
+local base = "https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/main/src/"
 
 local function loadModule(file)
     local source = game:HttpGet(base .. file)
@@ -18,6 +18,8 @@ end
 local Uranium = loadModule("Uranium.lua")
 local SaveManager = loadModule("SaveManager.lua")
 local Window
+
+local pluginCleaned = false
 
 local ok, failure = xpcall(function()
     Window = Uranium:CreateWindow({
@@ -211,7 +213,6 @@ local ok, failure = xpcall(function()
     custom:Destroy()
     Uranium:UnregisterComponent("SmokeCustom")
 
-    local pluginCleaned = false
     local pluginOk = Window:LoadPlugin("SmokePlugin", {
         Init = function(_, context)
             context.On("SmokeEvent", function() end)
