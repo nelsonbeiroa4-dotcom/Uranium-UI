@@ -3844,6 +3844,7 @@ function Uranium:CreateWindow(config)
                     local cfgFlag = cfg.Flag
                     component._Frame, component._Section, component._Window = frame, Section, Window
                     component._Destroyed = false
+                    component._Connections = component._Connections or CreateConnectionManager()
                     component._Events = component._Events or {}
                     component._Events.Changed = component._Events.Changed or CreateSignal("Control.Changed")
                     component._Events.Destroyed = component._Events.Destroyed or CreateSignal("Control.Destroyed")
@@ -3952,7 +3953,7 @@ function Uranium:CreateWindow(config)
                             self._TooltipGeneration += 1
                             tip.Visible = false
                         end
-                        local manager = self._Window and self._Window._ConnectionManager
+                        local manager = self._Connections
                         local enter = target.MouseEnter:Connect(show)
                         local leave = target.MouseLeave:Connect(hide)
                         if manager then manager:Add(enter); manager:Add(leave) end
@@ -3963,6 +3964,18 @@ function Uranium:CreateWindow(config)
                         self._Destroyed = true
                         if self._TooltipFrame and self._TooltipFrame.Parent then self._TooltipFrame:Destroy() end
                         if self._Frame then CancelTweensUnder(self._Frame) end
+                        for index = #Uranium._ThemeBindings, 1, -1 do
+                            local binding = Uranium._ThemeBindings[index]
+                            local boundObject = binding and binding.Obj
+                            local shouldRemove = boundObject == self._Frame or boundObject == self._TooltipFrame
+                            if not shouldRemove and boundObject and self._Frame then
+                                local ok, isDescendant = pcall(function() return boundObject:IsDescendantOf(self._Frame) end)
+                                shouldRemove = ok and isDescendant
+                            end
+                            if shouldRemove or (boundObject and boundObject.Parent == nil) then
+                                table.remove(Uranium._ThemeBindings, index)
+                            end
+                        end
                         if self._Connections then
                             for _, connection in ipairs(self._Connections.Items) do
                                 ConnectionManager:Remove(connection, false)
