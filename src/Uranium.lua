@@ -6612,6 +6612,267 @@ function Uranium:CreateWindow(config)
             end
 
             -- ================================================================
+            -- CONTROL: RADIO GROUP
+            -- ================================================================
+            function Section:AddRadioGroup(cfg)
+                cfg = cfg or {}
+                local title = cfg.Title or "Choose an option"
+                local options = cfg.Options or cfg.Values or {}
+                local callback = cfg.Callback
+                local value = cfg.Default
+                local horizontal = cfg.Layout == "Horizontal"
+                local wrap = Create("Frame", {
+                    Name = "RadioGroup_" .. title, BackgroundColor3 = Uranium.Theme.ElementBg,
+                    BackgroundTransparency = 0.55, Size = UDim2.new(1, 0, 0, 0),
+                    AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 8, Parent = body,
+                })
+                AddCorner(wrap, 9)
+                local stroke = AddStroke(wrap, Uranium.Theme.ElementStroke, 1, 0.55)
+                Uranium:_BindTheme(wrap, "BackgroundColor3", "ElementBg")
+                Uranium:_BindTheme(stroke, "Color", "ElementStroke")
+                local heading = Create("TextLabel", {
+                    BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 7),
+                    Size = UDim2.new(1, -24, 0, 18), FontFace = Uranium.Fonts.Medium,
+                    Text = title, TextColor3 = Uranium.Theme.TextPrimary, TextSize = 13,
+                    TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9, Parent = wrap,
+                })
+                Uranium:_BindTheme(heading, "TextColor3", "TextPrimary")
+                local holder = Create("Frame", {
+                    BackgroundTransparency = 1, Position = UDim2.fromOffset(10, 30),
+                    Size = UDim2.new(1, -20, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+                    ZIndex = 9, Parent = wrap,
+                }, {
+                    Create("UIListLayout", {
+                        FillDirection = horizontal and Enum.FillDirection.Horizontal or Enum.FillDirection.Vertical,
+                        Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder,
+                        Wraps = horizontal,
+                    }),
+                })
+                local obj = { Type = "RadioGroup", Value = value, Options = options }
+                local buttons = {}
+                local function optionValue(option)
+                    return type(option) == "table" and (option.Value ~= nil and option.Value or option.Name) or option
+                end
+                local function optionTitle(option)
+                    return type(option) == "table" and (option.Title or option.Label or option.Name or tostring(option.Value)) or tostring(option)
+                end
+                local function render()
+                    for _, entry in ipairs(buttons) do
+                        local active = entry.Value == value
+                        entry.Button.BackgroundColor3 = active and Uranium.Theme.AccentDark or Uranium.Theme.InputBg
+                        entry.Button.TextColor3 = active and Uranium.Theme.Accent or Uranium.Theme.TextSecondary
+                        entry.Button.BackgroundTransparency = active and 0.05 or 0.15
+                    end
+                end
+                local function build()
+                    for _, entry in ipairs(buttons) do if entry.Button.Parent then entry.Button:Destroy() end end
+                    table.clear(buttons)
+                    for index, option in ipairs(options) do
+                        local v = optionValue(option)
+                        local button = Create("TextButton", {
+                            BackgroundColor3 = Uranium.Theme.InputBg, Size = horizontal and UDim2.new(1 / math.max(#options, 1), -5, 0, 30) or UDim2.new(1, 0, 0, 30),
+                            Text = optionTitle(option), FontFace = Uranium.Fonts.Medium,
+                            TextColor3 = Uranium.Theme.TextSecondary, TextSize = 11,
+                            TextTruncate = Enum.TextTruncate.AtEnd, LayoutOrder = index, ZIndex = 10, Parent = holder,
+                        })
+                        AddCorner(button, 7)
+                        table.insert(buttons, { Button = button, Value = v })
+                        button.MouseButton1Click:Connect(function() obj:SetValue(v) end)
+                    end
+                    render()
+                end
+                function obj:SetValue(nextValue, silent)
+                    local found = false
+                    for _, option in ipairs(options) do if optionValue(option) == nextValue then found = true break end end
+                    if not found then return false end
+                    local previous = value
+                    value, obj.Value = nextValue, nextValue
+                    render()
+                    if not silent and callback then Uranium:SafeCallback("RadioGroup:" .. title, callback, value) end
+                    return previous ~= value
+                end
+                function obj:GetValue() return value end
+                function obj:SetOptions(nextOptions)
+                    options = type(nextOptions) == "table" and nextOptions or {}
+                    obj.Options = options
+                    if value ~= nil then
+                        local found = false
+                        for _, option in ipairs(options) do if optionValue(option) == value then found = true break end end
+                        if not found then value, obj.Value = nil, nil end
+                    end
+                    build()
+                end
+                build()
+                Uranium:_BindThemeCallback(wrap, function() render() end)
+                RegisterItem(wrap, title .. " " .. table.concat((function()
+                    local result = {}
+                    for _, option in ipairs(options) do table.insert(result, optionTitle(option)) end
+                    return result
+                end)(), " "), obj, { Flag = cfg.Flag, Title = title, _TitleLabel = heading, Tooltip = cfg.Tooltip })
+                return obj
+            end
+
+            -- ================================================================
+            -- CONTROL: SEGMENTED CONTROL
+            -- ================================================================
+            function Section:AddSegmentedControl(cfg)
+                cfg = cfg or {}
+                local title = cfg.Title or ""
+                local options = cfg.Options or cfg.Values or {}
+                local callback = cfg.Callback
+                local value = cfg.Default
+                local row = Create("Frame", {
+                    Name = "Segmented_" .. (title ~= "" and title or "Options"),
+                    BackgroundColor3 = Uranium.Theme.InputBg, BackgroundTransparency = 0.15,
+                    Size = UDim2.new(1, 0, 0, title ~= "" and 64 or 40), ZIndex = 8, Parent = body,
+                })
+                AddCorner(row, 9)
+                Uranium:_BindTheme(row, "BackgroundColor3", "InputBg")
+                local heading
+                if title ~= "" then
+                    heading = Create("TextLabel", {
+                        BackgroundTransparency = 1, Position = UDim2.fromOffset(10, 5),
+                        Size = UDim2.new(1, -20, 0, 17), FontFace = Uranium.Fonts.Medium,
+                        Text = title, TextColor3 = Uranium.Theme.TextPrimary, TextSize = 12,
+                        TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9, Parent = row,
+                    })
+                    Uranium:_BindTheme(heading, "TextColor3", "TextPrimary")
+                end
+                local holder = Create("Frame", {
+                    BackgroundTransparency = 1, Position = UDim2.fromOffset(5, title ~= "" and 27 or 5),
+                    Size = UDim2.new(1, -10, 0, 30), ZIndex = 9, Parent = row,
+                }, {
+                    Create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder }),
+                })
+                local obj = { Type = "SegmentedControl", Value = value, Options = options }
+                local buttons = {}
+                local function valueOf(option) return type(option) == "table" and (option.Value ~= nil and option.Value or option.Name) or option end
+                local function labelOf(option) return type(option) == "table" and (option.Title or option.Label or option.Name or tostring(option.Value)) or tostring(option) end
+                local function render()
+                    for _, entry in ipairs(buttons) do
+                        local active = entry.Value == value
+                        entry.Button.BackgroundColor3 = active and Uranium.Theme.AccentDark or Uranium.Theme.ElementBg
+                        entry.Button.TextColor3 = active and Uranium.Theme.Accent or Uranium.Theme.TextSecondary
+                    end
+                end
+                local function build()
+                    for _, entry in ipairs(buttons) do if entry.Button.Parent then entry.Button:Destroy() end end
+                    table.clear(buttons)
+                    for index, option in ipairs(options) do
+                        local v = valueOf(option)
+                        local button = Create("TextButton", {
+                            BackgroundColor3 = Uranium.Theme.ElementBg,
+                            Size = UDim2.new(1 / math.max(#options, 1), -3, 1, 0),
+                            Text = labelOf(option), FontFace = Uranium.Fonts.Medium,
+                            TextColor3 = Uranium.Theme.TextSecondary, TextSize = 10,
+                            TextTruncate = Enum.TextTruncate.AtEnd, LayoutOrder = index, ZIndex = 10, Parent = holder,
+                        })
+                        AddCorner(button, 6)
+                        table.insert(buttons, { Button = button, Value = v })
+                        button.MouseButton1Click:Connect(function() obj:SetValue(v) end)
+                    end
+                    render()
+                end
+                function obj:SetValue(nextValue, silent)
+                    local found = false
+                    for _, option in ipairs(options) do if valueOf(option) == nextValue then found = true break end end
+                    if not found then return false end
+                    local previous = value
+                    value, obj.Value = nextValue, nextValue
+                    render()
+                    if not silent and callback then Uranium:SafeCallback("SegmentedControl:" .. title, callback, value) end
+                    return previous ~= value
+                end
+                function obj:GetValue() return value end
+                function obj:SetOptions(nextOptions)
+                    options = type(nextOptions) == "table" and nextOptions or {}
+                    obj.Options = options
+                    build()
+                end
+                build()
+                Uranium:_BindThemeCallback(row, function() render() end)
+                RegisterItem(row, title .. " " .. table.concat((function()
+                    local result = {}
+                    for _, option in ipairs(options) do table.insert(result, labelOf(option)) end
+                    return result
+                end)(), " "), obj, { Flag = cfg.Flag, Title = title, _TitleLabel = heading, Tooltip = cfg.Tooltip })
+                return obj
+            end
+
+            -- ================================================================
+            -- CONTROL: SEARCH BOX
+            -- ================================================================
+            function Section:AddSearchBox(cfg)
+                cfg = cfg or {}
+                local title = cfg.Title or "Search"
+                local value = tostring(cfg.Default or "")
+                local placeholder = cfg.Placeholder or "Search..."
+                local callback = cfg.Callback
+                local validation = cfg.Validation or {}
+                local row = Create("Frame", {
+                    Name = "SearchBox_" .. title, BackgroundColor3 = Uranium.Theme.ElementBg,
+                    BackgroundTransparency = 0.55, Size = UDim2.new(1, 0, 0, 40), ZIndex = 8, Parent = body,
+                })
+                AddCorner(row, 9)
+                local stroke = AddStroke(row, Uranium.Theme.ElementStroke, 1, 0.55)
+                Uranium:_BindTheme(row, "BackgroundColor3", "ElementBg")
+                Uranium:_BindTheme(stroke, "Color", "ElementStroke")
+                local heading = Create("TextLabel", {
+                    BackgroundTransparency = 1, Position = UDim2.fromOffset(10, 0),
+                    Size = UDim2.new(0.35, -10, 1, 0), FontFace = Uranium.Fonts.Medium,
+                    Text = title, TextColor3 = Uranium.Theme.TextPrimary, TextSize = 12,
+                    TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9, Parent = row,
+                })
+                Uranium:_BindTheme(heading, "TextColor3", "TextPrimary")
+                local input = Create("TextBox", {
+                    BackgroundColor3 = Uranium.Theme.InputBg, Position = UDim2.new(0.35, 0, 0.5, -13),
+                    Size = UDim2.new(0.65, -10, 0, 26), PlaceholderText = placeholder,
+                    Text = value, FontFace = Uranium.Fonts.Regular, TextSize = 11,
+                    TextColor3 = Uranium.Theme.TextPrimary, PlaceholderColor3 = Uranium.Theme.TextMuted,
+                    TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false, ZIndex = 9, Parent = row,
+                })
+                AddCorner(input, 6)
+                Uranium:_BindTheme(input, "BackgroundColor3", "InputBg")
+                Uranium:_BindTheme(input, "TextColor3", "TextPrimary")
+                local obj = { Type = "SearchBox", Value = value, _Input = input, _ValidationMessage = nil }
+                local updating = false
+                local function validate()
+                    local ok, message = Uranium.Validation.Validate(value, validation)
+                    obj._ValidationMessage = ok and nil or message
+                    stroke.Color = ok and Uranium.Theme.ElementStroke or Uranium.Theme.Negative
+                    if not ok and cfg.OnValidationFailed then Uranium:SafeCallback("SearchBox.Validation", cfg.OnValidationFailed, value, message) end
+                    return ok, message
+                end
+                function obj:SetValue(nextValue, silent)
+                    if self._Destroyed then return false end
+                    local nextText = tostring(nextValue or "")
+                    local previous = value
+                    value, obj.Value = nextText, nextText
+                    updating = true
+                    input.Text = nextText
+                    updating = false
+                    validate()
+                    if not silent and callback then Uranium:SafeCallback("SearchBox:" .. title, callback, value) end
+                    return previous ~= value
+                end
+                function obj:GetValue() return value end
+                function obj:Validate() return validate() end
+                function obj:Clear() return self:SetValue("") end
+                input:GetPropertyChangedSignal("Text"):Connect(function()
+                    if updating then return end
+                    local previous = value
+                    value, obj.Value = input.Text, input.Text
+                    validate()
+                    if previous ~= value then obj:NotifyChanged(value, previous) end
+                    if callback then Uranium:SafeCallback("SearchBox:" .. title, callback, value) end
+                end)
+                RegisterItem(row, title .. " " .. placeholder, obj, {
+                    Flag = cfg.Flag, Title = title, _TitleLabel = heading, Tooltip = cfg.Tooltip,
+                })
+                return obj
+            end
+
+            -- ================================================================
             -- CONTROL: KEYBIND
             -- ================================================================
             function Section:AddKeybind(cfg)
