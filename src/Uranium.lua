@@ -2548,6 +2548,13 @@ function Uranium:CreateWindow(config)
             ScreenGui:Destroy()
         end
         if self._ConnectionManager then self._ConnectionManager:Destroy() end
+        for flag, control in pairs(Uranium.StateManager.Controls) do
+            if control and control._Window == self then
+                Uranium.StateManager:Unregister(flag, control)
+                if Uranium.Flags[flag] == control then Uranium.Flags[flag] = nil end
+            end
+        end
+        table.clear(self._ModuleListeners)
         if GlobalEnv.__URANIUM_ACTIVE == Window then
             GlobalEnv.__URANIUM_ACTIVE = nil
         end
@@ -3661,6 +3668,7 @@ function Uranium:CreateWindow(config)
                 _Card = card,
                 _Body = body,
                 _Title = secTitle,
+                _TitleLabel = secTitleLbl,
                 _Subtitle = secSub or "",
                 _Items = {},
                 _Order = 10,
@@ -5585,17 +5593,22 @@ function Uranium:CreateWindow(config)
                     Visible = cfg.CharacterCounter == true, Parent = wrap,
                 })
                 local obj = { Type = "TextArea", Value = value }
+                local programmaticUpdate = false
                 function obj:SetValue(nextValue, silent)
                     if self._Destroyed then return false end
                     local text = tostring(nextValue or "")
                     if maxCharacters > 0 then text = string.sub(text, 1, maxCharacters) end
-                    value, obj.Value, box.Text = text, text, text
+                    value, obj.Value = text, text
+                    programmaticUpdate = true
+                    box.Text = text
+                    programmaticUpdate = false
                     counter.Text = tostring(#text) .. (maxCharacters > 0 and ("/" .. maxCharacters) or "")
                     if not silent and callback then Uranium:SafeCallback("TextArea:" .. title, callback, text) end
                     return true
                 end
                 function obj:GetValue() return value end
                 box:GetPropertyChangedSignal("Text"):Connect(function()
+                    if programmaticUpdate then return end
                     if maxCharacters > 0 and #box.Text > maxCharacters then
                         box.Text = string.sub(box.Text, 1, maxCharacters)
                         return
