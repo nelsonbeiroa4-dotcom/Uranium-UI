@@ -7105,6 +7105,7 @@ function Uranium:CreateWindow(config)
                         _Section = self._Section, _Window = self._Window,
                         AddLabel = self.AddLabel, AddButton = self.AddButton,
                         AddToggle = self.AddToggle, AddInput = self.AddInput, AddDropdown = self.AddDropdown,
+                        _AppendSearch = self._AppendSearch,
                     }
                     function proxy:Select()
                         for _, other in ipairs(group._Tabs) do
