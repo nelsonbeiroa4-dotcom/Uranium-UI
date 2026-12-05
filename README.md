@@ -151,7 +151,7 @@ Control:SetTooltip("Context help")
 Control:Destroy()
 ```
 
-Tooltip options can be passed as a string or table: `Tooltip = { Text, Description, Position, Delay, Duration }`. Positions are `"Top"`, `"Bottom"`, `"Left"`, and `"Right"`. Tooltips are opt-in and do not alter the default control layout. Uranium automatically flips the tooltip to the opposite side when the requested side has no room and clamps it inside the main window. Set `FollowCursor = true` (or `Position = "Cursor"`) to show the tooltip just below the mouse pointer. Uranium checks pointer overlap every rendered frame, follows the pointer, and flips above/left near window edges.
+Tooltip options can be passed as a string or table: `Tooltip = { Text, Description, Position, Delay, Duration }`. Positions are `"Top"`, `"Bottom"`, `"Left"`, and `"Right"`. Tooltips are opt-in and do not alter the default control layout. Uranium automatically flips the tooltip to the opposite side when the requested side has no room and clamps it inside the main window. Set `FollowCursor = true` (or `Position = "Cursor"`) to show the tooltip next to the mouse pointer. Hover entry/exit is detected by the target control; while active, the tooltip follows the pointer every rendered frame and flips above/left near window edges.
 
 Controls with values expose `SetValue(value, silent)` and `GetValue()`. A control can subscribe to changes:
 
