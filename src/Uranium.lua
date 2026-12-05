@@ -338,6 +338,188 @@ function Uranium:CreateConnectionManager()
     return CreateConnectionManager()
 end
 
+
+-- ============================================================================
+-- SCRIPT TOOLKIT: COMPONENT REGISTRY, PLUGINS, VALIDATION, LOCALIZATION
+-- ============================================================================
+Uranium.ComponentRegistry = {}
+Uranium.Plugins = {}
+Uranium.Locales = { en = {} }
+Uranium.Locale = "en"
+Uranium._NotificationHistory = {}
+Uranium._ActiveNotifications = {}
+
+function Uranium:RegisterComponent(name, factory)
+    assert(type(name) == "string" and name ~= "", "Component name must be a non-empty string")
+    assert(type(factory) == "function", "Component factory must be a function")
+    if self.ComponentRegistry[name] then return false, "Component already registered: " .. name end
+    self.ComponentRegistry[name] = factory
+    self:Emit("ComponentTypeRegistered", name)
+    return true
+end
+
+function Uranium:UnregisterComponent(name)
+    if not self.ComponentRegistry[name] then return false end
+    self.ComponentRegistry[name] = nil
+    self:Emit("ComponentTypeUnregistered", name)
+    return true
+end
+
+function Uranium:RegisterLocale(locale, translations)
+    assert(type(locale) == "string" and locale ~= "", "Locale must be a non-empty string")
+    assert(type(translations) == "table", "Translations must be a table")
+    self.Locales[locale] = table.clone(translations)
+    self:Emit("LocaleRegistered", locale)
+    return true
+end
+
+function Uranium:SetLocale(locale)
+    if not self.Locales[locale] then return false, "Unknown locale: " .. tostring(locale) end
+    if self.Locale == locale then return true end
+    local previous = self.Locale
+    self.Locale = locale
+    self:Emit("LocaleChanged", locale, previous)
+    return true
+end
+
+function Uranium:T(key, fallback)
+    local current = self.Locales[self.Locale] or {}
+    local english = self.Locales.en or {}
+    return current[key] or english[key] or fallback or key
+end
+
+function Uranium:Localize(instance, property, key, fallback)
+    if not instance or type(property) ~= "string" then return nil end
+    local function apply()
+        if instance.Parent == nil then return end
+        pcall(function() instance[property] = self:T(key, fallback) end)
+    end
+    apply()
+    return self:On("LocaleChanged", apply)
+end
+
+Uranium.Validation = {}
+
+function Uranium.Validation.Required(value)
+    if value == nil or value == "" then return false, "This field is required" end
+    return true
+end
+
+function Uranium.Validation.Number(value, minimum, maximum)
+    local number = tonumber(value)
+    if not number then return false, "Enter a valid number" end
+    if minimum ~= nil and number < minimum then return false, "Value must be at least " .. tostring(minimum) end
+    if maximum ~= nil and number > maximum then return false, "Value must be at most " .. tostring(maximum) end
+    return true, number
+end
+
+function Uranium.Validation.Length(value, minimum, maximum)
+    local length = #tostring(value or "")
+    if minimum ~= nil and length < minimum then return false, "Minimum length is " .. tostring(minimum) end
+    if maximum ~= nil and length > maximum then return false, "Maximum length is " .. tostring(maximum) end
+    return true
+end
+
+function Uranium.Validation.OneOf(value, allowed)
+    for _, candidate in ipairs(allowed or {}) do
+        if candidate == value then return true end
+    end
+    return false, "Value is not one of the allowed options"
+end
+
+function Uranium.Validation.Validate(value, rules)
+    rules = rules or {}
+    if rules.Required then
+        local ok, message = Uranium.Validation.Required(value)
+        if not ok then return false, message end
+    end
+    if rules.Numeric or rules.Min ~= nil or rules.Max ~= nil then
+        local ok, result = Uranium.Validation.Number(value, rules.Min, rules.Max)
+        if not ok then return false, result end
+    end
+    if rules.MinLength ~= nil or rules.MaxLength ~= nil then
+        local ok, message = Uranium.Validation.Length(value, rules.MinLength, rules.MaxLength)
+        if not ok then return false, message end
+    end
+    if rules.Pattern and not string.match(tostring(value or ""), rules.Pattern) then
+        return false, rules.PatternMessage or "Value has an invalid format"
+    end
+    if rules.Allowed then
+        local ok, message = Uranium.Validation.OneOf(value, rules.Allowed)
+        if not ok then return false, message end
+    end
+    if type(rules.Custom) == "function" then
+        local ok, valid, message = pcall(rules.Custom, value)
+        if not ok then return false, "Validator error: " .. tostring(valid) end
+        if valid == false then return false, message or "Value is invalid" end
+    end
+    return true, value
+end
+
+function Uranium:RegisterPlugin(name, plugin)
+    assert(type(name) == "string" and name ~= "", "Plugin name must be a non-empty string")
+    assert(type(plugin) == "table", "Plugin must be a local table/module")
+    if self.Plugins[name] then return false, "Plugin already registered: " .. name end
+    if type(plugin.Init) ~= "function" then return false, "Plugin must expose Init(library, context)" end
+    local ok, cleanupOrError = self:SafeCallback("Plugin.Init:" .. name, plugin.Init, self, {
+        RegisterComponent = function(componentName, factory) return self:RegisterComponent(componentName, factory) end,
+        On = function(eventName, callback) return self:On(eventName, callback) end,
+    })
+    if not ok then return false, cleanupOrError end
+    self.Plugins[name] = {
+        Name = name,
+        Module = plugin,
+        Cleanup = type(cleanupOrError) == "function" and cleanupOrError or nil,
+        LoadedAt = os.time(),
+    }
+    self:Emit("PluginLoaded", name)
+    return true
+end
+
+function Uranium:UnregisterPlugin(name)
+    local record = self.Plugins[name]
+    if not record then return false end
+    if record.Cleanup then pcall(record.Cleanup) end
+    if type(record.Module.Unload) == "function" then
+        self:SafeCallback("Plugin.Unload:" .. name, record.Module.Unload, self)
+    end
+    self.Plugins[name] = nil
+    self:Emit("PluginUnloaded", name)
+    return true
+end
+
+function Uranium:GetDiagnostics(window)
+    local components, connections, tabs, sections = 0, 0, 0, 0
+    if window then
+        tabs = #window._Tabs
+        for _, tab in ipairs(window._Tabs) do
+            for _, section in ipairs(tab._Sections) do
+                sections += 1
+                for _, item in ipairs(section._Items) do
+                    if item.Component and not item.Component._Destroyed then components += 1 end
+                end
+            end
+        end
+        connections = window._ConnectionManager and #window._ConnectionManager.Items or 0
+    end
+    local signalListeners = 0
+    for _, signal in pairs(self._Signals) do
+        signalListeners += #(signal._Listeners or {})
+    end
+    return {
+        Version = self.Version,
+        Flags = (function() local n=0 for _ in pairs(self.Flags) do n+=1 end return n end)(),
+        Components = components,
+        Tabs = tabs,
+        Sections = sections,
+        Connections = connections,
+        SignalListeners = signalListeners,
+        ThemeBindings = #self._ThemeBindings,
+        RegisteredComponentTypes = (function() local n=0 for _ in pairs(self.ComponentRegistry) do n+=1 end return n end)(),
+        LoadedPlugins = (function() local n=0 for _ in pairs(self.Plugins) do n+=1 end return n end)(),
+    }
+end
+
 -- ============================================================================
 -- LIVE THEME ENGINE
 -- ============================================================================
