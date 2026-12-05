@@ -52,7 +52,7 @@ TooltipSection:AddInput({
     Default = "Example notes",
     Tooltip = {
         Text = "Saved in the current config",
-        Position = "Top",
+        FollowCursor = true,
         Delay = 0.15,
     },
 })
