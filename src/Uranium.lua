@@ -4689,7 +4689,10 @@ function Uranium:CreateWindow(config)
 
                     component.Title, component.Description = cfg.Title, cfg.Description
                     component._TitleLabel, component._DescriptionLabel = cfg._TitleLabel, cfg._DescriptionLabel
-                    if cfgFlag then Uranium.StateManager:Register(cfgFlag, component) end
+                    if cfgFlag then
+                        Uranium.Flags[cfgFlag] = component
+                        Uranium.StateManager:Register(cfgFlag, component)
+                    end
                     if cfg.Tooltip then component:SetTooltip(cfg.Tooltip) end
                     if cfg.Dependency then component:SetDependency(cfg.Dependency, cfg.DependencyOptions) end
                     if cfg.ContextMenu then component:SetContextMenu(cfg.ContextMenu) end
@@ -7071,6 +7074,10 @@ function Uranium:CreateWindow(config)
                     proxy.Button, proxy.Pane = button, pane
                     button.MouseButton1Click:Connect(function() proxy:Select() end)
                     table.insert(self._Tabs, proxy)
+                    local tabCount = #self._Tabs
+                    for _, existingTab in ipairs(self._Tabs) do
+                        existingTab.Button.Size = UDim2.new(1 / tabCount, -3, 1, 0)
+                    end
                     if #self._Tabs == 1 then proxy:Select() end
                     return proxy
                 end
@@ -7833,9 +7840,8 @@ function Uranium:CreateWindow(config)
                 function obj:SetMaxEntries(value)
                     maxEntries = math.clamp(tonumber(value) or maxEntries, 10, 500)
                     while #entries > maxEntries do table.remove(entries, 1) end
-                    self:Clear()
                     local copy = table.clone(entries)
-                    table.clear(entries)
+                    self:Clear()
                     for _, entry in ipairs(copy) do self:Append(entry.Message, entry.Level) end
                 end
                 clearButton.MouseButton1Click:Connect(function() obj:Clear() end)
