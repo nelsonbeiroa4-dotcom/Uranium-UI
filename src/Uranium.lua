@@ -7668,6 +7668,16 @@ function Uranium:CreateWindow(config)
                 local function nodeLabel(node)
                     return tostring(node.Title or node.Name or node.Label or node.Value or "")
                 end
+                local function nodeValue(node)
+                    local candidates = { node.Value, node.Id, node.Name, node.Title, node.Label }
+                    for _, candidate in ipairs(candidates) do
+                        local candidateType = type(candidate)
+                        if candidateType == "string" or candidateType == "number" or candidateType == "boolean" then
+                            return candidate
+                        end
+                    end
+                    return nodeLabel(node)
+                end
                 local function nodeKey(node, path, index)
                     return tostring(node.Id or path .. "/" .. nodeLabel(node) .. ":" .. tostring(index))
                 end
@@ -7696,8 +7706,8 @@ function Uranium:CreateWindow(config)
                                 order += 1
                                 local isExpanded = expanded[path] == true or (query ~= "")
                                 local row = Create("TextButton", {
-                                    BackgroundColor3 = selected == (node.Value ~= nil and node.Value or node) and Uranium.Theme.AccentDark or Uranium.Theme.InputBg,
-                                    BackgroundTransparency = selected == (node.Value ~= nil and node.Value or node) and 0.08 or 0.55,
+                                    BackgroundColor3 = selected == nodeValue(node) and Uranium.Theme.AccentDark or Uranium.Theme.InputBg,
+                                    BackgroundTransparency = selected == nodeValue(node) and 0.08 or 0.55,
                                     Size = UDim2.new(1, 0, 0, rowHeight), Text = "",
                                     AutoButtonColor = false, LayoutOrder = order, ZIndex = 10, Parent = scroll,
                                 })
@@ -7719,10 +7729,10 @@ function Uranium:CreateWindow(config)
                                 })
                                 Uranium:_BindTheme(label, "TextColor3", "TextPrimary")
                                 row.MouseEnter:Connect(function()
-                                    if selected ~= (node.Value ~= nil and node.Value or node) then row.BackgroundTransparency = 0.2 end
+                                    if selected ~= nodeValue(node) then row.BackgroundTransparency = 0.2 end
                                 end)
                                 row.MouseLeave:Connect(function()
-                                    if selected ~= (node.Value ~= nil and node.Value or node) then row.BackgroundTransparency = 0.55 end
+                                    if selected ~= nodeValue(node) then row.BackgroundTransparency = 0.55 end
                                 end)
                                 row.MouseButton1Click:Connect(function()
                                     if hasChildren then
@@ -7730,7 +7740,7 @@ function Uranium:CreateWindow(config)
                                         render()
                                     else
                                         local previous = selected
-                                        selected = node.Value ~= nil and node.Value or node
+                                        selected = nodeValue(node)
                                         obj.Value = selected
                                         render()
                                         if previous ~= selected then obj:NotifyChanged(selected, previous) end
@@ -7763,10 +7773,21 @@ function Uranium:CreateWindow(config)
                     render()
                 end
                 function obj:SetValue(nextValue, silent)
+                    local selectedNode
+                    local function findNode(list)
+                        for _, node in ipairs(list or {}) do
+                            if nodeValue(node) == nextValue then return node end
+                            local childMatch = findNode(node.Children)
+                            if childMatch then return childMatch end
+                        end
+                        return nil
+                    end
+                    selectedNode = findNode(nodes)
+                    if not selectedNode then return false end
                     local previous = selected
                     selected, obj.Value = nextValue, nextValue
                     render()
-                    if not silent and cfg.Callback then Uranium:SafeCallback("TreeView:" .. title, cfg.Callback, nextValue) end
+                    if not silent and cfg.Callback then Uranium:SafeCallback("TreeView:" .. title, cfg.Callback, selectedNode) end
                     return previous ~= selected
                 end
                 function obj:GetValue() return selected end
