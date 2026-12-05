@@ -2816,6 +2816,178 @@ function Uranium:CreateWindow(config)
         return object
     end
 
+    function Window:RegisterCommand(config)
+        config = config or {}
+        if type(config.Name) ~= "string" or config.Name == "" or type(config.Callback) ~= "function" then
+            return nil, "Command requires Name and Callback"
+        end
+        local command = {
+            Id = config.Id or (config.Name .. "_" .. tostring(#self._Commands + 1)),
+            Name = config.Name,
+            Description = config.Description or "",
+            Category = config.Category or "General",
+            Callback = config.Callback,
+            Keywords = config.Keywords or "",
+        }
+        for _, existing in ipairs(self._Commands) do
+            if existing.Id == command.Id then return nil, "Command ID already exists" end
+        end
+        table.insert(self._Commands, command)
+        self:_Emit("CommandRegistered", command)
+        local handle = { Command = command }
+        function handle:Destroy()
+            for index = #Window._Commands, 1, -1 do
+                if Window._Commands[index] == command then table.remove(Window._Commands, index) break end
+            end
+            Window:_Emit("CommandUnregistered", command)
+        end
+        return handle
+    end
+
+    function Window:ExecuteCommand(identifier)
+        for _, command in ipairs(self._Commands) do
+            if command.Id == identifier or command.Name == identifier then
+                return Uranium:SafeCallback("Command:" .. command.Name, command.Callback, self)
+            end
+        end
+        return false, "Command not found"
+    end
+
+    function Window:CloseCommandPalette()
+        if self._CommandPalette then
+            local palette = self._CommandPalette
+            self._CommandPalette = nil
+            if palette.Destroy then palette:Destroy() end
+        end
+    end
+
+    function Window:OpenCommandPalette()
+        if self._Unloaded then return nil end
+        self:CloseCommandPalette()
+
+        local overlay = Create("Frame", {
+            Name = "UraniumCommandPaletteOverlay",
+            BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.48,
+            Size = UDim2.fromScale(1, 1), ZIndex = 220, Parent = ScreenGui,
+        })
+        local panel = Create("Frame", {
+            Name = "UraniumCommandPalette", AnchorPoint = Vector2.new(0.5, 0),
+            Position = UDim2.new(0.5, 0, 0, 72), Size = UDim2.fromOffset(520, 430),
+            BackgroundColor3 = Uranium.Theme.CardBg, ZIndex = 221, Parent = overlay,
+        })
+        AddCorner(panel, 13)
+        local panelStroke = AddStroke(panel, Uranium.Theme.CardStroke, 1)
+        Uranium:_BindTheme(panel, "BackgroundColor3", "CardBg")
+        Uranium:_BindTheme(panelStroke, "Color", "CardStroke")
+        local heading = Create("TextLabel", {
+            BackgroundTransparency = 1, Position = UDim2.fromOffset(16, 13),
+            Size = UDim2.new(1, -32, 0, 22), Text = "Command Palette",
+            FontFace = Uranium.Fonts.Bold, TextColor3 = Uranium.Theme.TextPrimary,
+            TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 222, Parent = panel,
+        })
+        Uranium:_BindTheme(heading, "TextColor3", "TextPrimary")
+        local search = Create("TextBox", {
+            BackgroundColor3 = Uranium.Theme.InputBg, Position = UDim2.fromOffset(14, 43),
+            Size = UDim2.new(1, -28, 0, 34), PlaceholderText = "Search commands...",
+            Text = "", ClearTextOnFocus = false, FontFace = Uranium.Fonts.Regular,
+            TextColor3 = Uranium.Theme.TextPrimary, PlaceholderColor3 = Uranium.Theme.TextMuted,
+            TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 222, Parent = panel,
+        })
+        AddCorner(search, 7)
+        Uranium:_BindTheme(search, "BackgroundColor3", "InputBg")
+        Uranium:_BindTheme(search, "TextColor3", "TextPrimary")
+        local scroll = Create("ScrollingFrame", {
+            BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.fromOffset(14, 86),
+            Size = UDim2.new(1, -28, 1, -100), CanvasSize = UDim2.new(),
+            AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 3,
+            ScrollBarImageColor3 = Uranium.Theme.Accent, ZIndex = 222, Parent = panel,
+        }, {
+            Create("UIListLayout", { Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder }),
+            Create("UIPadding", { PaddingBottom = UDim.new(0, 5) }),
+        })
+        local object = { Frame = overlay, Closed = false, Rows = {} }
+        function object:Destroy()
+            if self.Closed then return end
+            self.Closed = true
+            if self.EscapeConnection then self.EscapeConnection:Disconnect() end
+            if self.SearchConnection then self.SearchConnection:Disconnect() end
+            if overlay and overlay.Parent then overlay:Destroy() end
+        end
+        local commands = table.clone(self._Commands)
+        table.insert(commands, {
+            Id = "__uranium_disable_all", Name = "Disable All Modules",
+            Description = "Turn off every active script module", Category = "Built-in",
+            Callback = function() self:DisableAllModules() end,
+        })
+        table.insert(commands, {
+            Id = "__uranium_toggle_window", Name = "Toggle Window",
+            Description = "Show or hide the Uranium interface", Category = "Built-in",
+            Callback = function() self:Toggle() end,
+        })
+        for _, tab in ipairs(self._Tabs) do
+            table.insert(commands, {
+                Id = "__tab_" .. tostring(tab._Name), Name = "Go to " .. tostring(tab._Name),
+                Description = "Open the " .. tostring(tab._Name) .. " tab", Category = "Navigation",
+                Callback = function() tab:Select() end,
+            })
+        end
+        local function refresh()
+            for _, row in ipairs(object.Rows) do if row and row.Parent then row:Destroy() end end
+            table.clear(object.Rows)
+            local query = string.lower(search.Text or "")
+            local order = 0
+            for _, command in ipairs(commands) do
+                local searchable = string.lower(command.Name .. " " .. command.Description .. " " .. command.Category .. " " .. tostring(command.Keywords or ""))
+                if query == "" or string.find(searchable, query, 1, true) then
+                    order += 1
+                    local row = Create("TextButton", {
+                        BackgroundColor3 = Uranium.Theme.ElementBg, BackgroundTransparency = 0.45,
+                        Size = UDim2.new(1, 0, 0, 48), Text = "", AutoButtonColor = false,
+                        LayoutOrder = order, ZIndex = 223, Parent = scroll,
+                    })
+                    AddCorner(row, 7)
+                    local name = Create("TextLabel", {
+                        BackgroundTransparency = 1, Position = UDim2.fromOffset(10, 5),
+                        Size = UDim2.new(1, -20, 0, 17), Text = command.Name,
+                        FontFace = Uranium.Fonts.Medium, TextColor3 = Uranium.Theme.TextPrimary,
+                        TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 224, Parent = row,
+                    })
+                    local detail = Create("TextLabel", {
+                        BackgroundTransparency = 1, Position = UDim2.fromOffset(10, 23),
+                        Size = UDim2.new(1, -20, 0, 16),
+                        Text = command.Category .. (command.Description ~= "" and ("  ·  " .. command.Description) or ""),
+                        FontFace = Uranium.Fonts.Regular, TextColor3 = Uranium.Theme.TextMuted,
+                        TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left,
+                        TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 224, Parent = row,
+                    })
+                    Uranium:_BindTheme(name, "TextColor3", "TextPrimary")
+                    Uranium:_BindTheme(detail, "TextColor3", "TextMuted")
+                    row.MouseEnter:Connect(function() row.BackgroundTransparency = 0.12 end)
+                    row.MouseLeave:Connect(function() row.BackgroundTransparency = 0.45 end)
+                    row.MouseButton1Click:Connect(function()
+                        object:Destroy()
+                        Uranium:SafeCallback("Command:" .. command.Name, command.Callback, self)
+                    end)
+                    table.insert(object.Rows, row)
+                end
+            end
+        end
+        object.SearchConnection = search:GetPropertyChangedSignal("Text"):Connect(refresh)
+        object.EscapeConnection = UserInputService.InputBegan:Connect(function(input)
+            if input.KeyCode == Enum.KeyCode.Escape then object:Destroy() end
+        end)
+        refresh()
+        self._CommandPalette = object
+        search:CaptureFocus()
+        return object
+    end
+
+    Track(UserInputService.InputBegan:Connect(function(input, processed)
+        if processed or Window._Unloaded then return end
+        if input.KeyCode == Enum.KeyCode.K and (UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.RightControl)) then
+            if Window._CommandPalette then Window:CloseCommandPalette() else Window:OpenCommandPalette() end
+        end
+    end))
     function Window:GetState(flag) return Uranium.StateManager:Get(flag) end
     function Window:SetState(flag, value) return Uranium.StateManager:Set(flag, value) end
 
@@ -7001,6 +7173,11 @@ function Uranium:CreateWindow(config)
             return Section
         end
 
+        function Tab:Select()
+            if Window._Unloaded then return false end
+            SelectTab(self)
+            return true
+        end
         function Tab:SetVisible(state)
             self._ManualVisible = state == true
             Window:_Emit("TabVisibilityChanged", self, state == true)
