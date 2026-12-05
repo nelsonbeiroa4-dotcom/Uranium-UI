@@ -6947,6 +6947,9 @@ function Uranium:CreateWindow(config)
                         TextSize = 10, ZIndex = 11, Parent = row,
                     })
                     Uranium:_BindTheme(label, "TextColor3", "TextPrimary")
+                    Uranium:_BindThemeCallback(stateLabel, function(T)
+                        stateLabel.TextColor3 = state and T.Accent or T.TextMuted
+                    end)
                     local obj = { Type = "Toggle", Value = state }
                     function obj:SetValue(nextState, silent)
                         if self._Destroyed then return false end
@@ -7724,6 +7727,7 @@ function Uranium:CreateWindow(config)
                                     FontFace = Uranium.Fonts.Bold, TextColor3 = Uranium.Theme.Accent,
                                     TextSize = 12, ZIndex = 11, Parent = row,
                                 })
+                                Uranium:_BindTheme(disclosure, "TextColor3", "Accent")
                                 local label = Create("TextLabel", {
                                     BackgroundTransparency = 1, Position = UDim2.fromOffset(25 + depth * 14, 0),
                                     Size = UDim2.new(1, -(34 + depth * 14), 1, 0),
@@ -7867,6 +7871,12 @@ function Uranium:CreateWindow(config)
                     Warning = Uranium.Theme.Warning,
                     Error = Uranium.Theme.Negative,
                 }
+                local colorKeys = {
+                    Info = "TextSecondary",
+                    Success = "Positive",
+                    Warning = "Warning",
+                    Error = "Negative",
+                }
                 function obj:Append(message, level)
                     level = tostring(level or "Info")
                     if not colors[level] then level = "Info" end
@@ -7884,6 +7894,7 @@ function Uranium:CreateWindow(config)
                             TextSize = 10, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
                             LayoutOrder = index, ZIndex = 10, Parent = scroll,
                         })
+                        Uranium:_BindTheme(row, "TextColor3", colorKeys[item.Level])
                         table.insert(obj._Rows, row)
                     end
                     if obj.AutoScroll then
