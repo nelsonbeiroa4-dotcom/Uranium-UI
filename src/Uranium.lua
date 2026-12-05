@@ -1325,20 +1325,21 @@ function Uranium:Notify(config)
     local toast = Create("CanvasGroup", {
         Name = "Toast",
         BackgroundColor3 = Uranium.Theme.CardBg,
+        BackgroundTransparency = 0,
+        BorderSizePixel = 1,
+        BorderColor3 = Uranium.Theme.CardStroke,
         Size = UDim2.new(1, 0, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
         ClipsDescendants = true,
-        BackgroundTransparency = 1,
-        GroupTransparency = 0,
+        GroupTransparency = 1,
         ZIndex = 101,
         Parent = holder,
     })
     AddCorner(toast, 12)
-    local stroke = AddStroke(toast, Uranium.Theme.CardStroke, 1, 1)
 
     local accentBar = Create("Frame", {
         BackgroundColor3 = accent,
-        BackgroundTransparency = 1,
+        BackgroundTransparency = 0,
         BorderSizePixel = 0,
         Size = UDim2.new(0, 3, 1, -20),
         Position = UDim2.new(0, 0, 0, 10),
@@ -1364,18 +1365,19 @@ function Uranium:Notify(config)
 
     local iconBadge = Create("Frame", {
         BackgroundColor3 = Uranium.Theme.ElementBg,
-        BackgroundTransparency = 1,
+        BackgroundTransparency = 0,
+        BorderSizePixel = 1,
+        BorderColor3 = Uranium.Theme.ElementStroke,
         Size = UDim2.fromOffset(30, 30),
         Position = UDim2.fromOffset(0, 1),
         ZIndex = 103,
         Parent = inner,
     })
     AddCorner(iconBadge, 8)
-    local iconBadgeStroke = AddStroke(iconBadge, Uranium.Theme.ElementStroke, 1, 1)
 
     local iconImg = Create("ImageLabel", {
         BackgroundTransparency = 1,
-        ImageTransparency = 1,
+        ImageTransparency = 0,
         Size = UDim2.fromOffset(16, 16),
         Position = UDim2.fromScale(0.5, 0.5),
         AnchorPoint = Vector2.new(0.5, 0.5),
@@ -1404,7 +1406,7 @@ function Uranium:Notify(config)
         FontFace = Uranium.Fonts.Bold,
         Text = title,
         TextColor3 = Uranium.Theme.TextPrimary,
-        TextTransparency = 1,
+        TextTransparency = 0,
         TextSize = 13,
         TextXAlignment = Enum.TextXAlignment.Left,
         TextTruncate = Enum.TextTruncate.AtEnd,
@@ -1419,7 +1421,7 @@ function Uranium:Notify(config)
         FontFace = Uranium.Fonts.Regular,
         Text = content,
         TextColor3 = Uranium.Theme.TextSecondary,
-        TextTransparency = 1,
+        TextTransparency = 0,
         TextSize = 12,
         TextWrapped = true,
         TextXAlignment = Enum.TextXAlignment.Left,
@@ -1438,7 +1440,7 @@ function Uranium:Notify(config)
 
     local progress = Create("Frame", {
         BackgroundColor3 = accent,
-        BackgroundTransparency = 1,
+        BackgroundTransparency = 0.25,
         BorderSizePixel = 0,
         Size = UDim2.fromScale(1, 1),
         ZIndex = 104,
@@ -1466,11 +1468,9 @@ function Uranium:Notify(config)
         self._ActiveNotifications[handle.Id] = nil
         if not toast or not toast.Parent then return end
         local fadeOutDur = 0.2
-        -- CanvasGroup does not reliably composite UIStroke on every Roblox
-        -- rendering path, so fade the outline explicitly in the same frame
-        -- and with the exact same duration as the rest of the toast.
+        -- All notification visuals (including both borders) are native
+        -- Frame rendering under this CanvasGroup. One tween fades them together.
         Tween(toast, fadeOutDur, { GroupTransparency = 1 })
-        Tween(stroke, fadeOutDur, { Transparency = 1 })
         task.delay(fadeOutDur + 0.03, function()
             if toast and toast.Parent then toast:Destroy() end
         end)
@@ -1525,27 +1525,19 @@ function Uranium:Notify(config)
     Uranium:_BindThemeCallback(toast, function(T)
         local liveAccent = ResolveAccent(T)
         toast.BackgroundColor3 = T.CardBg
-        stroke.Color = T.CardStroke
+        toast.BorderColor3 = T.CardStroke
         accentBar.BackgroundColor3 = liveAccent
         iconBadge.BackgroundColor3 = T.ElementBg
-        iconBadgeStroke.Color = T.ElementStroke
+        iconBadge.BorderColor3 = T.ElementStroke
         iconImg.ImageColor3 = liveAccent
         titleLbl.TextColor3 = T.TextPrimary
         contentLbl.TextColor3 = T.TextSecondary
         progress.BackgroundColor3 = liveAccent
     end)
 
-    -- Animación de entrada sincronizada (todos los elementos a la vez)
+    -- The complete toast enters as one composited layer, matching dismissal.
     local fadeInDur = 0.2
-    Tween(toast, fadeInDur, { BackgroundTransparency = 0 })
-    Tween(stroke, fadeInDur, { Transparency = 0 })
-    Tween(accentBar, fadeInDur, { BackgroundTransparency = 0 })
-    Tween(iconBadge, fadeInDur, { BackgroundTransparency = 0 })
-    Tween(iconBadgeStroke, fadeInDur, { Transparency = 0 })
-    Tween(iconImg, fadeInDur, { ImageTransparency = 0 })
-    Tween(titleLbl, fadeInDur, { TextTransparency = 0 })
-    Tween(contentLbl, fadeInDur, { TextTransparency = 0 })
-    Tween(progress, fadeInDur, { BackgroundTransparency = 0.25 })
+    Tween(toast, fadeInDur, { GroupTransparency = 0 })
     if duration > 0 then
         Tween(progress, duration, { Size = UDim2.new(0, 0, 1, 0) }, Enum.EasingStyle.Linear)
         task.delay(duration, function()
