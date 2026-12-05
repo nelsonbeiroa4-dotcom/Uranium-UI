@@ -488,6 +488,13 @@ function Uranium:UnregisterPlugin(name)
     return true
 end
 
+function Uranium:UnloadAllPlugins()
+    local names = {}
+    for name in pairs(self.Plugins) do table.insert(names, name) end
+    for _, name in ipairs(names) do self:UnregisterPlugin(name) end
+    return #names
+end
+
 function Uranium:GetDiagnostics(window)
     local components, connections, tabs, sections = 0, 0, 0, 0
     if window then
@@ -2713,6 +2720,7 @@ function Uranium:CreateWindow(config)
         _Unloaded = false,
         _ConnectionManager = ConnectionManager,
         _Events = {},
+        _PluginNames = {},
     }
 
     function Window:_Emit(eventName, ...)
@@ -2727,6 +2735,19 @@ function Uranium:CreateWindow(config)
         return self._Events[eventName]:Connect(callback)
     end
     function Window:OnUnload(callback) return self:On("Unload", callback) end
+
+    function Window:LoadPlugin(name, plugin)
+        local ok, message = Uranium:RegisterPlugin(name, plugin)
+        if ok then table.insert(self._PluginNames, name) end
+        return ok, message
+    end
+
+    function Window:UnloadPlugin(name)
+        for index = #self._PluginNames, 1, -1 do
+            if self._PluginNames[index] == name then table.remove(self._PluginNames, index) end
+        end
+        return Uranium:UnregisterPlugin(name)
+    end
 
     function Window:CreateDialog(cfg)
         cfg = cfg or {}
@@ -3173,6 +3194,13 @@ function Uranium:CreateWindow(config)
         if self._Unloaded then return end
         self._Unloaded = true
         self:_Emit("Unload", self)
+        self:CloseCommandPalette()
+        if self._ContextMenu and self._ContextMenu.Destroy then self._ContextMenu:Destroy() end
+        if self._ContextDismissConnection then self._ContextDismissConnection:Disconnect(); self._ContextDismissConnection = nil end
+        for index = #self._PluginNames, 1, -1 do
+            Uranium:UnregisterPlugin(self._PluginNames[index])
+            self._PluginNames[index] = nil
+        end
         for _, tab in ipairs(self._Tabs) do
             for _, section in ipairs(tab._Sections) do
                 for index = #section._Items, 1, -1 do
