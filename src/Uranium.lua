@@ -3877,7 +3877,15 @@ function Uranium:CreateWindow(config)
                     function component:Destroy()
                         if self._Destroyed then return end
                         self._Destroyed = true
-                        if self._Connections then self._Connections:Destroy() end
+                        if self._Connections then
+                            for _, connection in ipairs(self._Connections.Items) do
+                                ConnectionManager:Remove(connection, false)
+                                for index = #Connections, 1, -1 do
+                                    if Connections[index] == connection then table.remove(Connections, index) break end
+                                end
+                            end
+                            self._Connections:Destroy()
+                        end
                         if self._Frame and self._Frame.Parent then self._Frame:Destroy() end
                         item.Destroyed = true
                         for index = #Section._Items, 1, -1 do
