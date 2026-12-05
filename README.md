@@ -139,6 +139,8 @@ Control:SetTooltip("Context help")
 Control:Destroy()
 ```
 
+Tooltip options can be passed as a string or table: `Tooltip = { Text, Description, Position, Delay, Duration }`. Positions are `"Top"`, `"Bottom"`, `"Left"`, and `"Right"`. Tooltips are opt-in and do not alter the default control layout.
+
 Controls with values expose `SetValue(value, silent)` and `GetValue()`. A control can subscribe to changes:
 
 ```lua
