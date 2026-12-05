@@ -1,5 +1,5 @@
 --[[
-    Uranium UI - Advanced ThemeManager v2.5
+    Uranium UI - Advanced ThemeManager v2.7.0
     Live theme editor, built-in presets, JSON persistence & clipboard share
 ]]
 
@@ -400,7 +400,6 @@ function ThemeManager:ApplyToTab(tab)
     -- Advanced script UI settings. These controls are optional and only affect theme metadata.
     self._AdvancedControls = {}
     self._UpdatingAdvanced = false
-    sec:AddDivider()
     sec:AddParagraph({
         Title = "Advanced Appearance",
         Content = "Fine-tune text size, corner radius, transparency, fonts and animation speed.",
