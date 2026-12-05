@@ -2856,9 +2856,9 @@ function Uranium:CreateWindow(config)
     local function FilterSingleTab(tabObj, query)
         if query == "" then
             for _, sec in ipairs(tabObj._Sections) do
-                sec._Card.Visible = true
+                sec._Card.Visible = sec._ManualVisible ~= false
                 for _, item in ipairs(sec._Items) do
-                    item.Frame.Visible = true
+                    item.Frame.Visible = item.ManualVisible ~= false
                 end
             end
             for _, statRow in ipairs(tabObj._StatRows) do
@@ -3677,6 +3677,7 @@ function Uranium:CreateWindow(config)
             }
             table.insert(Tab._Sections, Section)
             function Section:SetVisible(state)
+                self._ManualVisible = state == true
                 if self._Card then self._Card.Visible = state == true end
                 task.defer(SyncColumnsHeight)
             end
@@ -3701,7 +3702,7 @@ function Uranium:CreateWindow(config)
             local function RegisterItem(frame, searchText, component, componentConfig)
                 Section._Order += 1
                 frame.LayoutOrder = Section._Order
-                local item = { Frame = frame, SearchText = string.lower(searchText or ""), Component = component, Destroyed = false }
+                local item = { Frame = frame, SearchText = string.lower(searchText or ""), Component = component, Destroyed = false, ManualVisible = true }
                 table.insert(Section._Items, item)
 
                 if component and type(component) == "table" then
@@ -3718,6 +3719,7 @@ function Uranium:CreateWindow(config)
                     function component:SetVisible(state)
                         if self._Destroyed or not self._Frame then return false end
                         self._Frame.Visible = state == true
+                        item.ManualVisible = state == true
                         task.defer(SyncColumnsHeight)
                         return true
                     end
@@ -6385,6 +6387,7 @@ function Uranium:CreateWindow(config)
         end
 
         function Tab:SetVisible(state)
+            self._ManualVisible = state == true
             if self._Button then self._Button.Visible = state == true end
             if self._Page then self._Page.Visible = state == true and Window._ActiveTab == self end
         end
@@ -6488,6 +6491,7 @@ function Uranium:CreateWindow(config)
             return CreateTabInternal(Category, tabConfig)
         end
         function Category:SetVisible(state)
+            self._ManualVisible = state == true
             if self._Frame then self._Frame.Visible = state == true end
         end
         function Category:SetTitle(text)
