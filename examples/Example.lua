@@ -4,7 +4,7 @@ local HttpService = game:GetService("HttpService")
 local TeleportService = game:GetService("TeleportService")
 local StatsService = game:GetService("Stats")
 
-local repo = "https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/feature/core-api-upgrade/src/"
+local repo = "https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/feature/script-toolkit-v2.7/src/"
 local bust = "?v=" .. tostring(os.time())
 
 local function LoadModule(file)
@@ -332,7 +332,7 @@ QuickSection:AddButton({
     Icon = "bell",
     Style = "Primary",
     Callback = function()
-        Uranium:Notify({ Title = "Uranium v2.6.0", Content = "Everything is working correctly.", Type = "Success", Duration = 3 })
+        Uranium:Notify({ Title = "Uranium v2.7.0", Content = "Everything is working correctly.", Type = "Success", Duration = 3 })
     end,
 })
 
@@ -344,7 +344,7 @@ local PerfSection = DashboardTab:AddSection({
 })
 PerfSection:AddProgress({ Title = "Script Efficiency", Value = 94, Max = 100, Suffix = "%" })
 PerfSection:AddParagraph({
-    Title = "Uranium v2.6.0",
+    Title = "Uranium v2.7.0",
     Content = "Click the 3 dots on any top-level card to open its actions, or hold right-click outside the UI to move the camera.",
 })
 
@@ -420,7 +420,7 @@ if Watermark then
     pcall(function()
         Watermark:SetLibrary(Uranium)
         Watermark:Create({
-            Title = "Uranium v2.6.0",
+            Title = "Uranium v2.7.0",
             Logo = "rbxassetid://86109037385872",
             ShowFPS = true,
             ShowPing = true,
@@ -474,14 +474,6 @@ local Notes = AdvancedSec:AddTextArea({
     Tooltip = { Text = "Saved in the current config", Position = "Top", Delay = 0.3 },
 })
 
-AdvancedSec:AddImage({
-    Title = "Uranium",
-    Image = "rbxassetid://86109037385872",
-    Height = 72,
-    AspectRatio = 1,
-    HoverEffect = true,
-})
-
 local Amount = AdvancedSec:AddNumericInput({
     Title = "Test Amount",
     Min = 0,
@@ -514,6 +506,273 @@ AdvancedFoldout:AddButton({
     end,
 })
 
+-- ============================================================================
+-- SCRIPT TOOLKIT DEMO: OPTIONS, GROUPS, COMMANDS, LISTS AND EXTENSIONS
+-- ============================================================================
+
+local ToolkitSec = SettingsTab:AddSection({
+    Title = "Script Toolkit",
+    Subtitle = "Advanced controls and actions for script settings",
+    Icon = "command",
+    Side = "Full",
+})
+
+local MasterSwitch = ToolkitSec:AddToggle({
+    Title = "Enable advanced options",
+    Description = "Controls the dependent settings below",
+    Default = true,
+    Flag = "ToolkitEnabled",
+    ContextMenu = {
+        { Title = "Enable", Callback = function() MasterSwitch:SetValue(true) end },
+        { Title = "Disable", Style = "Danger", Callback = function() MasterSwitch:SetValue(false) end },
+    },
+})
+
+local DependentAmount = ToolkitSec:AddStepper({
+    Title = "Dependent amount",
+    Min = 0,
+    Max = 100,
+    Default = 25,
+    Step = 5,
+    Flag = "ToolkitDependentAmount",
+    Dependency = { Flag = "ToolkitEnabled", Value = true },
+    DependencyOptions = { Mode = "Disable" },
+})
+
+local RadioMode = ToolkitSec:AddRadioGroup({
+    Title = "Target mode",
+    Options = {
+        { Title = "Nearest", Value = "nearest" },
+        { Title = "Farthest", Value = "farthest" },
+        { Title = "Manual", Value = "manual" },
+    },
+    Default = "nearest",
+    Flag = "ToolkitRadioMode",
+    Callback = function(value) print("Target mode:", value) end,
+})
+
+local DisplayMode = ToolkitSec:AddSegmentedControl({
+    Title = "Display mode",
+    Options = { "Compact", "Normal", "Expanded" },
+    Default = "Normal",
+    Flag = "ToolkitDisplayMode",
+    Callback = function(value) print("Display mode:", value) end,
+})
+
+local SearchTerm = ToolkitSec:AddSearchBox({
+    Title = "Search target",
+    Placeholder = "Enter at least 2 characters",
+    Default = "",
+    Flag = "ToolkitSearch",
+    Validation = { MinLength = 2, MaxLength = 30 },
+    OnValidationFailed = function(value, reason) print("Search validation:", reason) end,
+    Callback = function(value) print("Search query:", value) end,
+})
+
+local SettingsGroup = ToolkitSec:AddGroupbox({
+    Title = "Grouped script settings",
+    Tooltip = "Controls can be grouped without changing the main Bento layout",
+})
+SettingsGroup:AddToggle({
+    Title = "Auto reconnect",
+    Default = false,
+    Flag = "ToolkitAutoReconnect",
+})
+SettingsGroup:AddInput({
+    Title = "Reconnect delay",
+    Default = "5",
+    Placeholder = "Seconds",
+    Flag = "ToolkitReconnectDelay",
+})
+SettingsGroup:AddDropdown({
+    Title = "Reconnect strategy",
+    Values = { "Fast", "Balanced", "Safe" },
+    Default = "Balanced",
+    Flag = "ToolkitReconnectStrategy",
+})
+
+local OptionsTabbox = ToolkitSec:AddTabbox({ Title = "Script profiles" })
+local GeneralTab = OptionsTabbox:AddTab("General")
+GeneralTab:AddToggle({ Title = "Use profile A", Default = true, Flag = "ToolkitProfileA" })
+GeneralTab:AddDropdown({
+    Title = "Priority",
+    Values = { "Low", "Medium", "High" },
+    Default = "Medium",
+    Flag = "ToolkitPriority",
+})
+local AdvancedTab = OptionsTabbox:AddTab("Advanced")
+AdvancedTab:AddInput({
+    Title = "Custom identifier",
+    Default = "uranium",
+    Flag = "ToolkitIdentifier",
+})
+AdvancedTab:AddButton({
+    Title = "Print diagnostics",
+    Callback = function()
+        local diagnostics = Uranium:GetDiagnostics(Window)
+        print("Uranium diagnostics:", diagnostics.Components, diagnostics.Connections)
+    end,
+})
+
+local PlayerRows = {}
+for _, player in ipairs(Players:GetPlayers()) do
+    table.insert(PlayerRows, { Name = player.Name, UserId = player.UserId, DisplayName = player.DisplayName })
+end
+local PlayerTable = ToolkitSec:AddDataTable({
+    Title = "Current players",
+    Columns = {
+        { Title = "Name", Key = "Name", Width = 0.42 },
+        { Title = "Display name", Key = "DisplayName", Width = 0.38 },
+        { Title = "User ID", Key = "UserId", Width = 0.20 },
+    },
+    Data = PlayerRows,
+    Searchable = true,
+    Sortable = true,
+    Height = 120,
+    Callback = function(row) print("Selected player:", row.Name, row.UserId) end,
+    RowContextMenu = function(row)
+        return {
+            { Header = row.Name },
+            { Title = "Print user ID", Callback = function() print(row.UserId) end },
+        }
+    end,
+})
+
+local function RefreshPlayerTable()
+    local rows = {}
+    for _, player in ipairs(Players:GetPlayers()) do
+        table.insert(rows, { Name = player.Name, UserId = player.UserId, DisplayName = player.DisplayName })
+    end
+    PlayerTable:SetData(rows)
+end
+local playerAddedConnection = Players.PlayerAdded:Connect(RefreshPlayerTable)
+local playerRemovingConnection = Players.PlayerRemoving:Connect(RefreshPlayerTable)
+
+local ScriptTree = ToolkitSec:AddTreeView({
+    Title = "Script options tree",
+    Flag = "ToolkitTreeSelection",
+    Height = 140,
+    Nodes = {
+        {
+            Id = "movement", Title = "Movement", Children = {
+                { Id = "speed", Title = "Speed settings", Value = "speed" },
+                { Id = "jump", Title = "Jump settings", Value = "jump" },
+            },
+        },
+        {
+            Id = "utility", Title = "Utilities", Children = {
+                { Id = "reconnect", Title = "Reconnect", Value = "reconnect" },
+                { Id = "notifications", Title = "Notifications", Value = "notifications" },
+            },
+        },
+    },
+    Callback = function(node) print("Tree selection:", node.Title) end,
+})
+
+local ScriptLog = ToolkitSec:AddLog({
+    Title = "Script log",
+    Height = 110,
+    MaxEntries = 100,
+    DefaultText = "Script toolkit ready",
+})
+ScriptLog:Append("Advanced settings registered", "Success")
+
+ToolkitSec:AddRichText({
+    Title = "Developer note",
+    Content = "<b>Script Toolkit</b> supports <font color='#A3E635'>commands</font>, nested options and validation.",
+    RichText = true,
+})
+
+local CommandHandle = Window:RegisterCommand({
+    Name = "Print script diagnostics",
+    Description = "Print component and connection counts",
+    Category = "Developer",
+    Keywords = "debug diagnostics performance",
+    Callback = function()
+        local diagnostics = Uranium:GetDiagnostics(Window)
+        local performance = Uranium:GetPerformanceStats()
+        print("Components:", diagnostics.Components)
+        print("Connections:", diagnostics.Connections)
+        print("Callback errors:", performance.CallbackErrors)
+    end,
+})
+
+ToolkitSec:AddButton({
+    Title = "Open command palette (Ctrl + K)",
+    Icon = "command",
+    Callback = function() Window:OpenCommandPalette() end,
+})
+
+ToolkitSec:AddButton({
+    Title = "Show actionable notification",
+    Icon = "bell",
+    Callback = function()
+        Uranium:Notify({
+            Title = "Script action",
+            Content = "Choose what to do next.",
+            Persistent = true,
+            Actions = {
+                { Title = "Log status", Callback = function() ScriptLog:Append("Notification action selected", "Info") end },
+                { Title = "Dismiss", Primary = true, Callback = function(handle) handle:Dismiss() end },
+            },
+        })
+    end,
+})
+
+-- Localized strings are opt-in; existing script text remains unchanged.
+Uranium:RegisterLocale("en", { toolkit_ready = "Script toolkit ready" })
+Uranium:RegisterLocale("es", { toolkit_ready = "Herramientas del script listas" })
+Uranium:SetLocale("es")
+ScriptLog:Append(Uranium:T("toolkit_ready"), "Success")
+
+-- A local plugin can register and clean up its own component factories and events.
+Window:LoadPlugin("ExampleScriptPlugin", {
+    Init = function(library, context)
+        context.On("CommandRegistered", function(command)
+            ScriptLog:Append("Command registered: " .. command.Name, "Info")
+        end)
+        context.RegisterComponent("ScriptAction", function(componentContext, config)
+            local button = componentContext.Create("TextButton", {
+                BackgroundColor3 = componentContext.Theme.InputBg,
+                Size = UDim2.new(1, 0, 0, 32),
+                Text = tostring(config.Title or "Custom script action"),
+                FontFace = library.Fonts.Medium,
+                TextColor3 = componentContext.Theme.TextPrimary,
+                TextSize = 11,
+                ZIndex = 8,
+                Parent = componentContext.Parent,
+            })
+            local control = { Type = "CustomAction", Value = false }
+            local clickConnection = button.MouseButton1Click:Connect(function()
+                control.Value = not control.Value
+                if config.Callback then library:SafeCallback("Custom ScriptAction", config.Callback, control.Value) end
+            end)
+            control._Connections = library:CreateConnectionManager()
+            control._Connections:Add(clickConnection)
+            function control:GetValue() return self.Value end
+            function control:SetValue(value, silent)
+                self.Value = value == true
+                button.Text = tostring(config.Title or "Custom script action") .. (self.Value and " [ON]" or " [OFF]")
+                if not silent and config.Callback then library:SafeCallback("Custom ScriptAction", config.Callback, self.Value) end
+            end
+            return { Frame = button, Control = control, SearchText = config.Title or "Custom script action" }
+        end)
+        return function()
+            ScriptLog:Append("Example script plugin unloaded", "Info")
+        end
+    end,
+})
+
+local CustomAction = ToolkitSec:AddCustom("ScriptAction", {
+    Title = "Custom registered action",
+    Callback = function(enabled) ScriptLog:Append("Custom action: " .. tostring(enabled), "Info") end,
+})
+
+-- Optional history/autosave APIs. They are intentionally not started automatically.
+-- local autoSave = SaveManager and SaveManager:StartAutosave(120, "Uranium Demo", Window)
+-- local history = SaveManager and SaveManager:GetHistory("Uranium Demo")
+-- Stop it manually with autoSave:Stop(), or it stops automatically when Window unloads.
+
 local stateConnection = Uranium:On("StateChanged", function(flag, value, previous)
     print("[Uranium State]", flag, value, previous)
 end)
@@ -525,6 +784,9 @@ end)
 Window:OnUnload(function()
     if stateConnection then stateConnection:Disconnect() end
     if tabConnection then tabConnection:Disconnect() end
+    if playerAddedConnection then playerAddedConnection:Disconnect() end
+    if playerRemovingConnection then playerRemovingConnection:Disconnect() end
+    if CommandHandle then CommandHandle:Destroy() end
     print("[Uranium] Window resources released")
 end)
 
