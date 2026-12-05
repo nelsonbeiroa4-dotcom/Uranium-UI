@@ -2987,12 +2987,11 @@ function Uranium:CreateWindow(config)
             local anyItemMatch = false
             for _, item in ipairs(sec._Items) do
                 local match = secTitleMatch or (string.find(item.SearchText, query, 1, true) ~= nil)
-                item.Frame.Visible = match
-                if match then
-                    anyItemMatch = true
-                end
+                local visible = item.ManualVisible ~= false and match
+                item.Frame.Visible = visible
+                if visible then anyItemMatch = true end
             end
-            sec._Card.Visible = anyItemMatch
+            sec._Card.Visible = sec._ManualVisible ~= false and anyItemMatch
             if anyItemMatch then
                 tabMatched = true
             end
@@ -3003,9 +3002,9 @@ function Uranium:CreateWindow(config)
             if string.find(tabText, query, 1, true) ~= nil then
                 tabMatched = true
                 for _, sec in ipairs(tabObj._Sections) do
-                    sec._Card.Visible = true
+                    sec._Card.Visible = sec._ManualVisible ~= false
                     for _, item in ipairs(sec._Items) do
-                        item.Frame.Visible = true
+                        item.Frame.Visible = item.ManualVisible ~= false
                     end
                 end
             end
