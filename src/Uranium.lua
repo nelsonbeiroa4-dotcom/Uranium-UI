@@ -4620,10 +4620,10 @@ function Uranium:CreateWindow(config)
                             -- the pointer. Flip above/left near window edges.
                             local x = mouse.X + gap
                             local y = mouse.Y + gap
-                            if x + tipSize.X > maxX + tipSize.X then
+                            if x > maxX then
                                 x = mouse.X - tipSize.X - gap
                             end
-                            if y + tipSize.Y > maxY + tipSize.Y then
+                            if y > maxY then
                                 y = mouse.Y - tipSize.Y - gap
                             end
 
