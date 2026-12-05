@@ -1,5 +1,5 @@
 --[[
-    Uranium UI Library v2.6.0
+    Uranium UI Library v2.7.0
     Aesthetic: Dark Bento Dashboard + Uranium Lime Glow
 ]]
 
@@ -21,9 +21,16 @@ if GlobalEnv.__URANIUM_ACTIVE and type(GlobalEnv.__URANIUM_ACTIVE.Unload) == "fu
 end
 
 local Uranium = {
-    Version = "2.6.0",
+    Version = "2.7.0",
     Flags = {},
     _ThemeBindings = {},
+    Metrics = {
+        CallbackCalls = 0,
+        CallbackErrors = 0,
+        TotalCallbackTime = 0,
+        MaxCallbackTime = 0,
+        LastError = nil,
+    },
     Theme = {
         WindowBg       = Color3.fromRGB(13, 15, 13),
         WindowStroke   = Color3.fromRGB(34, 38, 34),
@@ -148,6 +155,7 @@ function Uranium:SafeCallback(label, callback, ...)
     end
 
     local args = table.pack(...)
+    local startedAt = os.clock()
     local result = table.pack(xpcall(function()
         return callback(table.unpack(args, 1, args.n))
     end, function(message)
@@ -156,8 +164,19 @@ function Uranium:SafeCallback(label, callback, ...)
         end
         return tostring(message)
     end))
+    local elapsed = os.clock() - startedAt
+    local metrics = self.Metrics
+    if metrics then
+        metrics.CallbackCalls += 1
+        metrics.TotalCallbackTime += elapsed
+        metrics.MaxCallbackTime = math.max(metrics.MaxCallbackTime, elapsed)
+    end
 
     if not result[1] then
+        if metrics then
+            metrics.CallbackErrors += 1
+            metrics.LastError = tostring(result[2])
+        end
         local message = "[Uranium] " .. tostring(label or "Callback") .. " failed: " .. tostring(result[2])
         warn(message)
         if self.Debug and self._ScreenGui and self._ScreenGui.Parent then
@@ -530,6 +549,20 @@ function Uranium:UnloadAllPlugins()
     return #names
 end
 
+function Uranium:GetPerformanceStats()
+    local metrics = self.Metrics or {}
+    local calls = tonumber(metrics.CallbackCalls) or 0
+    local total = tonumber(metrics.TotalCallbackTime) or 0
+    return {
+        CallbackCalls = calls,
+        CallbackErrors = tonumber(metrics.CallbackErrors) or 0,
+        TotalCallbackTime = total,
+        AverageCallbackTime = calls > 0 and total / calls or 0,
+        MaxCallbackTime = tonumber(metrics.MaxCallbackTime) or 0,
+        LastError = metrics.LastError,
+    }
+end
+
 function Uranium:GetDiagnostics(window)
     local components, connections, tabs, sections = 0, 0, 0, 0
     if window then
@@ -559,6 +592,8 @@ function Uranium:GetDiagnostics(window)
         ThemeBindings = #self._ThemeBindings,
         RegisteredComponentTypes = (function() local n=0 for _ in pairs(self.ComponentRegistry) do n+=1 end return n end)(),
         LoadedPlugins = (function() local n=0 for _ in pairs(self.Plugins) do n+=1 end return n end)(),
+        Performance = self:GetPerformanceStats(),
+        Commands = window and #(window._Commands or {}) or 0,
     }
 end
 
