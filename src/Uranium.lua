@@ -1200,7 +1200,8 @@ function Uranium:Notify(config)
     local holder = EnsureNotifyHolder(self._ScreenGui)
     local title = config.Title or "Uranium"
     local content = config.Content or ""
-    local duration = config.Duration or 4
+    local duration = math.max(0, tonumber(config.Duration) or 4)
+    if config.Persistent then duration = 0 end
     local nType = config.Type or "Info"
 
     local defaultIcon = "sparkles"
@@ -1348,6 +1349,83 @@ function Uranium:Notify(config)
     })
     AddCorner(progress, 2)
 
+    local record = {
+        Id = tostring(os.time()) .. "_" .. tostring(#self._NotificationHistory + 1),
+        Title = tostring(title),
+        Content = tostring(content),
+        Type = tostring(nType),
+        Time = os.time(),
+        Persistent = duration <= 0,
+    }
+    table.insert(self._NotificationHistory, record)
+    while #self._NotificationHistory > 60 do table.remove(self._NotificationHistory, 1) end
+
+    local handle = { Id = record.Id, Frame = toast, Record = record, Dismissed = false }
+    self._ActiveNotifications[handle.Id] = handle
+    local function dismiss()
+        if handle.Dismissed then return end
+        handle.Dismissed = true
+        self._ActiveNotifications[handle.Id] = nil
+        if not toast or not toast.Parent then return end
+        local fadeOutDur = 0.2
+        Tween(toast, fadeOutDur, { BackgroundTransparency = 1 })
+        Tween(stroke, fadeOutDur, { Transparency = 1 })
+        Tween(accentBar, fadeOutDur, { BackgroundTransparency = 1 })
+        Tween(iconBadge, fadeOutDur, { BackgroundTransparency = 1 })
+        Tween(iconBadgeStroke, fadeOutDur, { Transparency = 1 })
+        Tween(iconImg, fadeOutDur, { ImageTransparency = 1 })
+        Tween(titleLbl, fadeOutDur, { TextTransparency = 1 })
+        Tween(contentLbl, fadeOutDur, { TextTransparency = 1 })
+        Tween(progress, fadeOutDur, { BackgroundTransparency = 1 })
+        task.delay(fadeOutDur + 0.03, function()
+            if toast and toast.Parent then toast:Destroy() end
+        end)
+    end
+    function handle:Dismiss() dismiss() end
+    function handle:Update(nextContent)
+        if self.Dismissed then return false end
+        contentLbl.Text = tostring(nextContent or "")
+        contentLbl.Visible = contentLbl.Text ~= ""
+        self.Record.Content = contentLbl.Text
+        return true
+    end
+    function handle:SetProgress(value)
+        if self.Dismissed then return false end
+        local amount = math.clamp(tonumber(value) or 0, 0, 1)
+        progress.Size = UDim2.new(amount, 0, 1, 0)
+        progress.BackgroundTransparency = 0.25
+        return true
+    end
+
+    local actions = config.Actions or {}
+    if #actions > 0 then
+        local actionHolder = Create("Frame", {
+            BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 27),
+            ZIndex = 104, Parent = textStack,
+        }, {
+            Create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
+        })
+        for index, action in ipairs(actions) do
+            local actionButton = Create("TextButton", {
+                BackgroundColor3 = action.Primary and Uranium.Theme.AccentDark or Uranium.Theme.InputBg,
+                Size = UDim2.new(1 / #actions, -6, 1, 0),
+                Text = tostring(action.Title or ("Action " .. index)),
+                FontFace = Uranium.Fonts.Medium,
+                TextColor3 = action.Primary and Uranium.Theme.Accent or Uranium.Theme.TextPrimary,
+                TextSize = 10, LayoutOrder = index, ZIndex = 105, Parent = actionHolder,
+            })
+            AddCorner(actionButton, 6)
+            Uranium:_BindThemeCallback(actionButton, function(T)
+                actionButton.BackgroundColor3 = action.Primary and T.AccentDark or T.InputBg
+                actionButton.TextColor3 = action.Primary and T.Accent or T.TextPrimary
+            end)
+            actionButton.MouseButton1Click:Connect(function()
+                if action.Callback then Uranium:SafeCallback("NotificationAction:" .. tostring(action.Title), action.Callback, handle) end
+                if action.DismissOnClick ~= false then handle:Dismiss() end
+            end)
+        end
+    end
+
     -- Sincronización en vivo con ThemeManager
     Uranium:_BindThemeCallback(toast, function(T)
         local liveAccent = ResolveAccent(T)
@@ -1373,26 +1451,34 @@ function Uranium:Notify(config)
     Tween(titleLbl, fadeInDur, { TextTransparency = 0 })
     Tween(contentLbl, fadeInDur, { TextTransparency = 0 })
     Tween(progress, fadeInDur, { BackgroundTransparency = 0.25 })
-    Tween(progress, duration, { Size = UDim2.new(0, 0, 1, 0) }, Enum.EasingStyle.Linear)
+    if duration > 0 then
+        Tween(progress, duration, { Size = UDim2.new(0, 0, 1, 0) }, Enum.EasingStyle.Linear)
+        task.delay(duration, function()
+            if not handle.Dismissed then handle:Dismiss() end
+        end)
+    else
+        progress.Visible = false
+    end
+    return handle
+end
 
-    -- Animación de salida sincronizada
-    task.delay(duration, function()
-        if not toast or not toast.Parent then return end
-        local fadeOutDur = 0.2
-        Tween(toast, fadeOutDur, { BackgroundTransparency = 1 })
-        Tween(stroke, fadeOutDur, { Transparency = 1 })
-        Tween(accentBar, fadeOutDur, { BackgroundTransparency = 1 })
-        Tween(iconBadge, fadeOutDur, { BackgroundTransparency = 1 })
-        Tween(iconBadgeStroke, fadeOutDur, { Transparency = 1 })
-        Tween(iconImg, fadeOutDur, { ImageTransparency = 1 })
-        Tween(titleLbl, fadeOutDur, { TextTransparency = 1 })
-        Tween(contentLbl, fadeOutDur, { TextTransparency = 1 })
-        Tween(progress, fadeOutDur, { BackgroundTransparency = 1 })
-        task.wait(fadeOutDur + 0.02)
-        if toast and toast.Parent then
-            toast:Destroy()
-        end
-    end)
+function Uranium:GetNotificationHistory()
+    local snapshot = {}
+    for index, record in ipairs(self._NotificationHistory) do
+        snapshot[index] = table.clone(record)
+    end
+    return snapshot
+end
+
+function Uranium:ClearNotificationHistory()
+    table.clear(self._NotificationHistory)
+end
+
+function Uranium:DismissAllNotifications()
+    local pending = {}
+    for _, handle in pairs(self._ActiveNotifications) do table.insert(pending, handle) end
+    for _, handle in ipairs(pending) do handle:Dismiss() end
+    return #pending
 end
 
 -- ============================================================================
