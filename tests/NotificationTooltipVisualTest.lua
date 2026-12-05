@@ -48,6 +48,7 @@ TooltipSection:AddToggle({
 
 TooltipSection:AddTextArea({
     Title = "Notes",
+    Description = "Hover the field itself, not just its section.",
     Placeholder = "Write a note...",
     Default = "Example notes",
     Tooltip = {
