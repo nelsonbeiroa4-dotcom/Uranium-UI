@@ -10,6 +10,7 @@ local SaveManager = {
     Folder = "Uranium/Configs",
     Ignore = {},
     _Version = 3,
+    _HistoryLimit = 20,
     Migrations = {},
 }
 
@@ -27,6 +28,10 @@ end
 
 local function NormalizePath(p)
     return (tostring(p or ""):gsub("\\", "/"))
+end
+
+local function SanitizeName(value)
+    return tostring(value or ""):gsub("[^%w%-%_ ]", ""):gsub("^%s+", ""):gsub("%s+$", "")
 end
 
 function SaveManager:_EnsureFolders()
@@ -65,12 +70,17 @@ function SaveManager:_EnsureDirectory(path)
 end
 
 function SaveManager:_HistoryDir(name)
-    return self:_SettingsDir() .. "/history/" .. tostring(name or "")
+    return self:_SettingsDir() .. "/history/" .. SanitizeName(name)
+end
+
+function SaveManager:SetHistoryLimit(value)
+    self._HistoryLimit = math.clamp(tonumber(value) or 20, 1, 100)
+    return self._HistoryLimit
 end
 
 function SaveManager:CreateSnapshot(name, raw)
     if not HasFS() then return false, "Filesystem API unavailable" end
-    name = tostring(name or ""):gsub("[^%w%-%_ ]", ""):gsub("^%s+", ""):gsub("%s+$", "")
+    name = SanitizeName(name)
     if name == "" then return false, "Invalid profile name" end
     local folder = self:_HistoryDir(name)
     if not self:_EnsureDirectory(folder) then return false, "Could not create history folder" end
@@ -78,7 +88,15 @@ function SaveManager:CreateSnapshot(name, raw)
     local path = folder .. "/" .. snapshotId .. ".json"
     local payload = raw or self:ExportJSON()
     local ok, err = pcall(writefile, path, payload)
-    return ok, ok and snapshotId or tostring(err)
+    if not ok then return false, tostring(err) end
+    if type(delfile) == "function" then
+        local history = self:GetHistory(name)
+        local limit = math.clamp(tonumber(self._HistoryLimit) or 20, 1, 100)
+        for index = limit + 1, #history do
+            pcall(delfile, folder .. "/" .. history[index] .. ".json")
+        end
+    end
+    return true, snapshotId
 end
 
 function SaveManager:GetHistory(name)
@@ -99,7 +117,7 @@ end
 
 function SaveManager:RestoreHistory(name, snapshotId)
     if not HasFS() then return false, "Filesystem API unavailable" end
-    name = tostring(name or ""):gsub("[^%w%-%_ ]", "")
+    name = SanitizeName(name)
     snapshotId = tostring(snapshotId or ""):gsub("[^%w%-%_]", "")
     if name == "" or snapshotId == "" then return false, "Invalid profile or snapshot" end
     local path = self:_HistoryDir(name) .. "/" .. snapshotId .. ".json"
@@ -111,9 +129,11 @@ function SaveManager:RestoreHistory(name, snapshotId)
         local currentOk, current = pcall(readfile, settingsPath)
         if currentOk and current then self:CreateSnapshot(name, current) end
     end
-    local writeOk = pcall(writefile, settingsPath, raw)
-    if not writeOk then return false, "Could not restore snapshot file" end
-    return self:ImportJSON(raw)
+    local importOk, importMessage = self:ImportJSON(raw)
+    if not importOk then return false, importMessage end
+    local writeOk, writeError = pcall(writefile, settingsPath, raw)
+    if not writeOk then return false, "Could not restore snapshot file: " .. tostring(writeError) end
+    return true, importMessage
 end
 
 function SaveManager:CompareJSON(firstJson, secondJson)
@@ -125,10 +145,21 @@ function SaveManager:CompareJSON(firstJson, secondJson)
     first.flags = type(first.flags) == "table" and first.flags or {}
     second.flags = type(second.flags) == "table" and second.flags or {}
     local diff = { Added = {}, Removed = {}, Changed = {} }
+    local function deepEqual(a, b)
+        if a == b then return true end
+        if type(a) ~= type(b) or type(a) ~= "table" then return false end
+        for key, value in pairs(a) do
+            if not deepEqual(value, b[key]) then return false end
+        end
+        for key in pairs(b) do
+            if a[key] == nil then return false end
+        end
+        return true
+    end
     for flag, value in pairs(second.flags) do
         if first.flags[flag] == nil then
             table.insert(diff.Added, flag)
-        elseif HttpService:JSONEncode(first.flags[flag]) ~= HttpService:JSONEncode(value) then
+        elseif not deepEqual(first.flags[flag], value) then
             table.insert(diff.Changed, flag)
         end
     end
@@ -141,8 +172,10 @@ end
 
 function SaveManager:CompareConfigs(firstName, secondName)
     if not HasFS() then return false, "Filesystem API unavailable" end
-    local firstPath = self:_SettingsDir() .. "/" .. tostring(firstName or "") .. ".json"
-    local secondPath = self:_SettingsDir() .. "/" .. tostring(secondName or "") .. ".json"
+    firstName, secondName = SanitizeName(firstName), SanitizeName(secondName)
+    if firstName == "" or secondName == "" then return false, "Invalid config name" end
+    local firstPath = self:_SettingsDir() .. "/" .. firstName .. ".json"
+    local secondPath = self:_SettingsDir() .. "/" .. secondName .. ".json"
     if not isfile(firstPath) or not isfile(secondPath) then return false, "Config not found" end
     local okA, first = pcall(readfile, firstPath)
     local okB, second = pcall(readfile, secondPath)
@@ -405,7 +438,7 @@ end
 
 function SaveManager:Save(name)
     if not HasFS() then return false, "Filesystem API unavailable" end
-    name = tostring(name or ""):gsub("[^%w%-%_ ]", ""):gsub("^%s+", ""):gsub("%s+$", "")
+    name = SanitizeName(name)
     if name == "" then return false, "Enter a valid config name" end
     self:_EnsureFolders()
     local path = self:_SettingsDir() .. "/" .. name .. ".json"
@@ -421,8 +454,9 @@ end
 
 function SaveManager:Load(name)
     if not HasFS() then return false, "Filesystem API unavailable" end
-    if not name or name == "" then return false, "Select a config first" end
-    local path = self:_SettingsDir() .. "/" .. tostring(name) .. ".json"
+    name = SanitizeName(name)
+    if name == "" then return false, "Select a config first" end
+    local path = self:_SettingsDir() .. "/" .. name .. ".json"
     if not isfile(path) then return false, "Config file not found" end
     local ok, raw = pcall(readfile, path)
     if not ok then return false, "Could not read config" end
@@ -432,8 +466,9 @@ end
 
 function SaveManager:Delete(name)
     if type(delfile) ~= "function" then return false, "delfile unavailable" end
-    if not name or name == "" then return false, "Select a config first" end
-    local path = self:_SettingsDir() .. "/" .. tostring(name) .. ".json"
+    name = SanitizeName(name)
+    if name == "" then return false, "Select a config first" end
+    local path = self:_SettingsDir() .. "/" .. name .. ".json"
     if not isfile(path) then return false, "Config not found" end
     local ok = pcall(delfile, path)
     return ok, ok and ("Deleted '" .. name .. "'") or "Delete failed"
@@ -449,7 +484,9 @@ function SaveManager:SetAutoload(name)
         end
         return true, "Autoload cleared"
     end
-    local ok = pcall(writefile, path, tostring(name))
+    name = SanitizeName(name)
+    if name == "" then return false, "Invalid config name" end
+    local ok = pcall(writefile, path, name)
     return ok, ok and ("Autoload set to '" .. name .. "'") or "Failed to set autoload"
 end
 
