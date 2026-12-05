@@ -2721,6 +2721,7 @@ function Uranium:CreateWindow(config)
         _ConnectionManager = ConnectionManager,
         _Events = {},
         _PluginNames = {},
+        _Commands = {},
     }
 
     function Window:_Emit(eventName, ...)
@@ -3196,6 +3197,7 @@ function Uranium:CreateWindow(config)
         self._Unloaded = true
         self:_Emit("Unload", self)
         self:CloseCommandPalette()
+        Uranium:DismissAllNotifications()
         if self._ContextMenu and self._ContextMenu.Destroy then self._ContextMenu:Destroy() end
         if self._ContextDismissConnection then self._ContextDismissConnection:Disconnect(); self._ContextDismissConnection = nil end
         for index = #self._PluginNames, 1, -1 do
