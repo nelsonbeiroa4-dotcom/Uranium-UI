@@ -4593,13 +4593,9 @@ function Uranium:CreateWindow(config)
                         Uranium:_BindTheme(tipLabel, "TextColor3", "TextPrimary")
                         self._TooltipFrame = tip
                         local target = self._Frame
-                        local cursorConnection = nil
-                        local function disconnectCursor()
-                            if cursorConnection then
-                                pcall(function() cursorConnection:Disconnect() end)
-                                cursorConnection = nil
-                            end
-                        end
+                        local followCursor = tooltipConfig.FollowCursor == true or tooltipPosition == "Cursor"
+                        if tooltipPosition == "Cursor" then tooltipPosition = "Top" end
+
                         local function getWindowBounds()
                             local windowPosition = MainFrame.AbsolutePosition
                             local windowSize = MainFrame.AbsoluteSize
@@ -4610,23 +4606,20 @@ function Uranium:CreateWindow(config)
                             local maxY = math.max(minY, windowPosition.Y + windowSize.Y - tip.AbsoluteSize.Y - margin)
                             return minX, minY, maxX, maxY
                         end
+
                         local function updateCursorPosition()
                             if self._Destroyed or not tip.Parent or not tip.Visible then return end
                             local minX, minY, maxX, maxY = getWindowBounds()
                             local mouse = UserInputService:GetMouseLocation()
                             local tipSize = tip.AbsoluteSize
                             local gap = 16
-
-                            -- Prefer directly below and slightly to the right of
-                            -- the pointer. Flip above/left near window edges.
                             local x = mouse.X + gap
                             local y = mouse.Y + gap
-                            if x > maxX then
-                                x = mouse.X - tipSize.X - gap
-                            end
-                            if y > maxY then
-                                y = mouse.Y - tipSize.Y - gap
-                            end
+
+                            -- Place below/right of the pointer when possible.
+                            -- Flip above/left if there is not enough room.
+                            if x > maxX then x = mouse.X - tipSize.X - gap end
+                            if y > maxY then y = mouse.Y - tipSize.Y - gap end
 
                             tip.Position = UDim2.fromOffset(
                                 math.clamp(x, minX, maxX),
@@ -4634,29 +4627,33 @@ function Uranium:CreateWindow(config)
                             )
                         end
 
+                        local hovered = false
+                        local function hide()
+                            self._TooltipGeneration += 1
+                            tip.Visible = false
+                        end
+
                         local function show()
+                            if tip.Visible then return end
                             local generation = self._TooltipGeneration
                             task.delay(tooltipDelay, function()
-                                if self._Destroyed or not target.Parent or generation ~= self._TooltipGeneration then return end
-                                local targetPosition = target.AbsolutePosition
-                                local targetSize = target.AbsoluteSize
-                                local tooltipSize = tip.AbsoluteSize
-                                local minX, minY, maxX, maxY = getWindowBounds()
+                                if self._Destroyed or not target.Parent
+                                    or generation ~= self._TooltipGeneration or not hovered then
+                                    return
+                                end
 
-                                if tooltipConfig.FollowCursor == true then
+                                if followCursor then
                                     tip.Visible = true
                                     updateCursorPosition()
-                                    disconnectCursor()
-                                    -- Track the pointer every rendered frame while this
-                                    -- tooltip is visible. This is more reliable than
-                                    -- relying on a particular InputChanged event type.
-                                    cursorConnection = RunService.RenderStepped:Connect(updateCursorPosition)
-                                    if self._Connections then self._Connections:Add(cursorConnection) end
                                 else
+                                    local targetPosition = target.AbsolutePosition
+                                    local targetSize = target.AbsoluteSize
+                                    local tooltipSize = tip.AbsoluteSize
+                                    local minX, minY, maxX, maxY = getWindowBounds()
+
                                     local function getPosition(side)
                                         local x = targetPosition.X + (targetSize.X - tooltipSize.X) / 2
                                         local y = targetPosition.Y - tooltipSize.Y - 7
-
                                         if side == "Bottom" then
                                             y = targetPosition.Y + targetSize.Y + 7
                                         elseif side == "Left" then
@@ -4666,27 +4663,12 @@ function Uranium:CreateWindow(config)
                                             x = targetPosition.X + targetSize.X + 7
                                             y = targetPosition.Y + (targetSize.Y - tooltipSize.Y) / 2
                                         end
-
                                         return x, y
                                     end
 
-                                    local opposite = {
-                                        Top = "Bottom",
-                                        Bottom = "Top",
-                                        Left = "Right",
-                                        Right = "Left",
-                                    }
-                                    local sides = {
-                                        tooltipPosition,
-                                        opposite[tooltipPosition],
-                                        "Top",
-                                        "Bottom",
-                                        "Left",
-                                        "Right",
-                                    }
-                                    local tried = {}
-                                    local x, y
-                                    local placed = false
+                                    local opposite = { Top = "Bottom", Bottom = "Top", Left = "Right", Right = "Left" }
+                                    local sides = { tooltipPosition, opposite[tooltipPosition], "Top", "Bottom", "Left", "Right" }
+                                    local tried, x, y, placed = {}, nil, nil, false
 
                                     for _, side in ipairs(sides) do
                                         if side and not tried[side] then
@@ -4714,22 +4696,44 @@ function Uranium:CreateWindow(config)
                                 if tooltipDuration > 0 then
                                     task.delay(tooltipDuration, function()
                                         if generation == self._TooltipGeneration then
-                                            disconnectCursor()
                                             tip.Visible = false
                                         end
                                     end)
                                 end
                             end)
                         end
-                        local function hide()
-                            self._TooltipGeneration += 1
-                            disconnectCursor()
-                            tip.Visible = false
-                        end
-                        local manager = self._Connections
-                        local enter = target.MouseEnter:Connect(show)
-                        local leave = target.MouseLeave:Connect(hide)
-                        if manager then manager:Add(enter); manager:Add(leave) end
+
+                        -- Use a bounds-based hover check on RenderStepped instead
+                        -- of GuiObject.MouseEnter/MouseLeave. TextBox children and
+                        -- overlay GUI layers can otherwise make those events flaky.
+                        -- The same loop follows the cursor while the tooltip is open.
+                        local hoverConnection = RunService.RenderStepped:Connect(function()
+                            if self._Destroyed or not target.Parent or not MainFrame.Visible then
+                                if hovered then
+                                    hovered = false
+                                    hide()
+                                end
+                                return
+                            end
+
+                            local mouse = UserInputService:GetMouseLocation()
+                            local position = target.AbsolutePosition
+                            local size = target.AbsoluteSize
+                            local inside = target.Visible
+                                and mouse.X >= position.X and mouse.X <= position.X + size.X
+                                and mouse.Y >= position.Y and mouse.Y <= position.Y + size.Y
+
+                            if inside and not hovered then
+                                hovered = true
+                                show()
+                            elseif not inside and hovered then
+                                hovered = false
+                                hide()
+                            elseif inside and followCursor and tip.Visible then
+                                updateCursorPosition()
+                            end
+                        end)
+                        if self._Connections then self._Connections:Add(hoverConnection) end
                         return true
                     end
                     function component:SetDependency(dependency, options)
