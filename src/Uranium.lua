@@ -1,5 +1,5 @@
 --[[
-    Uranium UI Library v2.5.2
+    Uranium UI Library v2.6.0
     Aesthetic: Dark Bento Dashboard + Uranium Lime Glow
 ]]
 
@@ -751,6 +751,23 @@ local function Tween(inst, duration, props, style, direction, channel)
     end)
     t:Play()
     return t
+end
+
+local function CancelTweensUnder(root)
+    if not root then return end
+    for instance, bucket in pairs(ActiveTweens) do
+        local belongs = instance == root
+        if not belongs then
+            local ok, result = pcall(function() return instance:IsDescendantOf(root) end)
+            belongs = ok and result
+        end
+        if belongs then
+            for key, tween in pairs(bucket) do
+                pcall(function() tween:Cancel() end)
+                bucket[key] = nil
+            end
+        end
+    end
 end
 
 -- Usar solo para UDim2/números (nunca Color3 para evitar desbordes de color)
@@ -2487,7 +2504,7 @@ function Uranium:CreateWindow(config)
             { Title = cfg.CancelText or "Cancel", Callback = cfg.OnCancel },
         }
         local gap = 8
-        local width = math.max(72, (panel.AbsoluteSize.X - 36 - gap * math.max(#buttons - 1, 0)) / math.max(#buttons, 1))
+        local width = math.max(72, (324 - gap * math.max(#buttons - 1, 0)) / math.max(#buttons, 1))
         for index, buttonCfg in ipairs(buttons) do
             local button = Create("TextButton", {
                 BackgroundColor3 = buttonCfg.Primary and Uranium.Theme.Accent or Uranium.Theme.InputBg,
@@ -2620,6 +2637,7 @@ function Uranium:CreateWindow(config)
         if MainFrame then
             MainFrame.Visible = false
         end
+        CancelTweensUnder(ScreenGui)
         for _, conn in ipairs(Connections) do
             pcall(function() conn:Disconnect() end)
         end
@@ -3882,6 +3900,8 @@ function Uranium:CreateWindow(config)
                     function component:Destroy()
                         if self._Destroyed then return end
                         self._Destroyed = true
+                        if self._TooltipFrame and self._TooltipFrame.Parent then self._TooltipFrame:Destroy() end
+                        if self._Frame then CancelTweensUnder(self._Frame) end
                         if self._Connections then
                             for _, connection in ipairs(self._Connections.Items) do
                                 ConnectionManager:Remove(connection, false)
