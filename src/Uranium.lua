@@ -3877,6 +3877,7 @@ function Uranium:CreateWindow(config)
                     function component:Destroy()
                         if self._Destroyed then return end
                         self._Destroyed = true
+                        if self._Connections then self._Connections:Destroy() end
                         if self._Frame and self._Frame.Parent then self._Frame:Destroy() end
                         item.Destroyed = true
                         for index = #Section._Items, 1, -1 do
@@ -4224,7 +4225,7 @@ function Uranium:CreateWindow(config)
                 })
                 AddCorner(thumb, 6)
 
-                local SliderObj = { Type = "Slider", Value = value }
+                local SliderObj = { Type = "Slider", Value = value, _Connections = CreateConnectionManager() }
                 local sliding = false
 
                 function SliderObj:SetValue(v, silent)
@@ -4257,17 +4258,17 @@ function Uranium:CreateWindow(config)
                     end
                 end)
 
-                Track(UserInputService.InputChanged:Connect(function(inp)
+                SliderObj._Connections:Add(Track(UserInputService.InputChanged:Connect(function(inp)
                     if sliding and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
                         UpdateFromInput(inp.Position.X)
                     end
-                end))
+                end)))
 
-                Track(UserInputService.InputEnded:Connect(function(inp)
+                SliderObj._Connections:Add(Track(UserInputService.InputEnded:Connect(function(inp)
                     if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
                         sliding = false
                     end
-                end))
+                end)))
 
                 if cfg.Flag then
                     Uranium.Flags[cfg.Flag] = SliderObj
@@ -5114,7 +5115,7 @@ function Uranium:CreateWindow(config)
                     }),
                 })
 
-                local PlayerListObj = { Type = "Dropdown", Multi = multi, Value = selected }
+                local PlayerListObj = { Type = "Dropdown", Multi = multi, Value = selected, _Connections = CreateConnectionManager() }
                 local playerNodes = {}
 
                 local function GetSelectedList()
@@ -5405,8 +5406,8 @@ function Uranium:CreateWindow(config)
                     ApplyFilter()
                 end)
 
-                Track(Players.PlayerAdded:Connect(AddPlayerRow))
-                Track(Players.PlayerRemoving:Connect(RemovePlayerRow))
+                PlayerListObj._Connections:Add(Track(Players.PlayerAdded:Connect(AddPlayerRow)))
+                PlayerListObj._Connections:Add(Track(Players.PlayerRemoving:Connect(RemovePlayerRow)))
 
                 Uranium:_BindThemeCallback(wrap, function()
                     for _, n in pairs(playerNodes) do
@@ -6221,7 +6222,7 @@ function Uranium:CreateWindow(config)
                 AddCorner(hexBox, 6)
                 AddStroke(hexBox, Uranium.Theme.ElementStroke, 1)
 
-                local ColorObj = { Type = "ColorPicker", Value = color }
+                local ColorObj = { Type = "ColorPicker", Value = color, _Connections = CreateConnectionManager() }
 
                 local function ApplyHSV(silent)
                     color = Color3.fromHSV(h, s, v)
@@ -6265,7 +6266,7 @@ function Uranium:CreateWindow(config)
                     end
                 end)
 
-                Track(UserInputService.InputChanged:Connect(function(inp)
+                ColorObj._Connections:Add(Track(UserInputService.InputChanged:Connect(function(inp)
                     if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
                         if dragSV then
                             s = math.clamp((inp.Position.X - svBox.AbsolutePosition.X) / math.max(svBox.AbsoluteSize.X, 1), 0, 1)
@@ -6276,14 +6277,14 @@ function Uranium:CreateWindow(config)
                             ApplyHSV()
                         end
                     end
-                end))
+                end)))
 
-                Track(UserInputService.InputEnded:Connect(function(inp)
+                ColorObj._Connections:Add(Track(UserInputService.InputEnded:Connect(function(inp)
                     if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
                         dragSV = false
                         dragHue = false
                     end
-                end))
+                end)))
 
                 hexBox.FocusLost:Connect(function()
                     local parsed = HexToColor(hexBox.Text)
