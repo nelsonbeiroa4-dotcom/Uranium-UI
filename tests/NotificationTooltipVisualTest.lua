@@ -9,7 +9,8 @@
 ]]
 
 local repo = "https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/fix/notification-tooltip-overflow/src/"
-local source = game:HttpGet(repo .. "Uranium.lua")
+-- Cache-bust raw GitHub so the test always loads the newest branch source.
+local source = game:HttpGet(repo .. "Uranium.lua?v=" .. tostring(os.time()))
 local chunk, compileError = loadstring(source)
 assert(chunk, compileError or "Could not compile Uranium.lua")
 
@@ -153,4 +154,5 @@ Uranium:Notify({
 })
 
 print("[Uranium] Notification & Tooltip Visual QA loaded")
+print("[Uranium] Notification border is a native Frame border inside CanvasGroup; no UIStroke is used for toast outlines.")
 print("[Uranium] RightControl hides/shows the window")
