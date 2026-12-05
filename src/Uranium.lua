@@ -4576,7 +4576,8 @@ function Uranium:CreateWindow(config)
                         local tip = Create("Frame", {
                             Name = "UraniumTooltip", BackgroundColor3 = Uranium.Theme.CardBg,
                             BackgroundTransparency = 0.02, Size = UDim2.fromOffset(180, 34),
-                            Visible = false, ZIndex = 200, Parent = ScreenGui,
+                            Visible = false, Active = false, Selectable = false,
+                            ZIndex = 200, Parent = ScreenGui,
                         })
                         AddCorner(tip, 8)
                         local tipStroke = AddStroke(tip, Uranium.Theme.CardStroke, 1)
@@ -4646,11 +4647,10 @@ function Uranium:CreateWindow(config)
                                     tip.Visible = true
                                     updateCursorPosition()
                                     disconnectCursor()
-                                    cursorConnection = UserInputService.InputChanged:Connect(function(input)
-                                        if input.UserInputType == Enum.UserInputType.MouseMovement then
-                                            updateCursorPosition()
-                                        end
-                                    end)
+                                    -- Track the pointer every rendered frame while this
+                                    -- tooltip is visible. This is more reliable than
+                                    -- relying on a particular InputChanged event type.
+                                    cursorConnection = RunService.RenderStepped:Connect(updateCursorPosition)
                                     if self._Connections then self._Connections:Add(cursorConnection) end
                                 else
                                     local function getPosition(side)
