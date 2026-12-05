@@ -663,10 +663,22 @@ function Uranium:UpdateTheme()
                 if type(custom.ShadowTransparency) == "number" then node.ImageTransparency = math.clamp(custom.ShadowTransparency, 0, 1) end
             end
             if node:IsA("GuiObject") and type(transparency.Background) == "number" then
-                node.BackgroundTransparency = math.clamp(transparency.Background, 0, 1)
+                local baseTransparency = node:GetAttribute("UraniumBaseBackgroundTransparency")
+                if type(baseTransparency) ~= "number" then
+                    baseTransparency = node.BackgroundTransparency
+                    node:SetAttribute("UraniumBaseBackgroundTransparency", baseTransparency)
+                end
+                local extraTransparency = math.clamp(transparency.Background, 0, 1)
+                node.BackgroundTransparency = baseTransparency + ((1 - baseTransparency) * extraTransparency)
             end
             if (node:IsA("ImageLabel") or node:IsA("ImageButton")) and type(transparency.Image) == "number" then
-                node.ImageTransparency = math.clamp(transparency.Image, 0, 1)
+                local baseImageTransparency = node:GetAttribute("UraniumBaseImageTransparency")
+                if type(baseImageTransparency) ~= "number" then
+                    baseImageTransparency = node.ImageTransparency
+                    node:SetAttribute("UraniumBaseImageTransparency", baseImageTransparency)
+                end
+                local extraImageTransparency = math.clamp(transparency.Image, 0, 1)
+                node.ImageTransparency = baseImageTransparency + ((1 - baseImageTransparency) * extraImageTransparency)
             end
         end
     end
