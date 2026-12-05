@@ -1466,9 +1466,11 @@ function Uranium:Notify(config)
         self._ActiveNotifications[handle.Id] = nil
         if not toast or not toast.Parent then return end
         local fadeOutDur = 0.2
-        -- Fade the CanvasGroup as one composited layer so the card, icon and
-        -- every text label disappear together.
+        -- CanvasGroup does not reliably composite UIStroke on every Roblox
+        -- rendering path, so fade the outline explicitly in the same frame
+        -- and with the exact same duration as the rest of the toast.
         Tween(toast, fadeOutDur, { GroupTransparency = 1 })
+        Tween(stroke, fadeOutDur, { Transparency = 1 })
         task.delay(fadeOutDur + 0.03, function()
             if toast and toast.Parent then toast:Destroy() end
         end)
