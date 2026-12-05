@@ -195,6 +195,8 @@ function ThemeManager:ApplyThemeTable(rawTable)
         elseif type(v) == "string" then
             local col = HexToColor(v)
             if col then parsed[k] = col end
+        elseif type(v) == "table" and (k == "TextSizes" or k == "CornerRadii" or k == "Transparency" or k == "Animations" or k == "Custom") then
+            parsed[k] = table.clone(v)
         end
     end
     self.Library:ApplyTheme(parsed)
@@ -217,6 +219,18 @@ function ThemeManager:ExportThemeJSON()
         if typeof(col) == "Color3" then
             out[field.Key] = ColorToHex(col)
         end
+    end
+    for _, key in ipairs({ "TextSizes", "CornerRadii", "Transparency", "Animations" }) do
+        local value = self.Library.Theme[key]
+        if type(value) == "table" then out[key] = table.clone(value) end
+    end
+    local custom = self.Library.Theme.Custom
+    if type(custom) == "table" then
+        local customCopy = table.clone(custom)
+        if typeof(customCopy.Font) == "EnumItem" or typeof(customCopy.Font) == "Font" then
+            customCopy.Font = tostring(customCopy.Font):gsub("^Enum%.Font%.", "")
+        end
+        out.Custom = customCopy
     end
     return HttpService:JSONEncode(out)
 end
