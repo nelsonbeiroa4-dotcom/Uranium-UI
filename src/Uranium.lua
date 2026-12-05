@@ -7327,8 +7327,8 @@ function Uranium:CreateWindow(config)
                     updating = true
                     input.Text = nextText
                     updating = false
-                    validate()
-                    if not silent and callback then Uranium:SafeCallback("SearchBox:" .. title, callback, value) end
+                    local valid = validate()
+                    if not silent and valid and callback then Uranium:SafeCallback("SearchBox:" .. title, callback, value) end
                     return previous ~= value
                 end
                 function obj:GetValue() return value end
@@ -7338,9 +7338,9 @@ function Uranium:CreateWindow(config)
                     if updating then return end
                     local previous = value
                     value, obj.Value = input.Text, input.Text
-                    validate()
+                    local valid = validate()
                     if previous ~= value then obj:NotifyChanged(value, previous) end
-                    if callback then Uranium:SafeCallback("SearchBox:" .. title, callback, value) end
+                    if valid and callback then Uranium:SafeCallback("SearchBox:" .. title, callback, value) end
                 end)
                 RegisterItem(row, title .. " " .. placeholder, obj, {
                     Flag = cfg.Flag, Title = title, _TitleLabel = heading, Tooltip = cfg.Tooltip,
