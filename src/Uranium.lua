@@ -3813,6 +3813,21 @@ function Uranium:CreateWindow(config)
                         task.defer(SyncColumnsHeight)
                     end
 
+                    if type(component.SetKey) == "function" then
+                        local originalSetKey = component.SetKey
+                        component.SetKey = function(self, key, silent)
+                            if self._Destroyed then return false end
+                            local previous = self.Value
+                            local result = table.pack(originalSetKey(self, key, silent))
+                            if cfgFlag then Uranium.StateManager:Sync(cfgFlag, self.Value, self) end
+                            if previous ~= self.Value then
+                                self._Events.Changed:Fire(self.Value, previous)
+                                self._Window:_Emit("ControlChanged", self, self.Value, previous)
+                            end
+                            return table.unpack(result, 1, result.n)
+                        end
+                    end
+
                     if type(component.SetValue) == "function" then
                         local originalSetValue = component.SetValue
                         component.SetValue = function(self, value, silent, ...)
