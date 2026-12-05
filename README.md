@@ -5,155 +5,282 @@
 <h1 align="center">Uranium UI</h1>
 
 <p align="center">
-  Dark bento-style UI library for Roblox scripts. Built around a fixed draggable sidebar, live search bar, configurable stat cards, and modular addons (<code>ThemeManager</code>, <code>SaveManager</code>, <code>Watermark</code>, <code>KeybindList</code>).
+  Dark Bento-style UI library for Roblox scripts. Uranium keeps its original visual language: fixed draggable sidebar, global search, responsive Bento cards, dark surfaces and lime accents.
 </p>
 
-<img width="966" height="717" alt="image" src="https://github.com/user-attachments/assets/e2e009d5-6822-4b90-af76-d13b7c6ba120" />
+## Quick start
 
-## Executor Quick Start
-
-### Run the full example
-```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/refs/heads/main/examples/Example.lua"))()
-```
-
-### Minimal script template
 ```lua
 local repo = "https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/refs/heads/main/src/"
 local Uranium = loadstring(game:HttpGet(repo .. "Uranium.lua"))()
 
 local Window = Uranium:CreateWindow({
-	Title = "Uranium",
-	Logo = "rbxassetid://86109037385872",
-	ToggleKey = Enum.KeyCode.RightControl,
-	UnlockMouse = true,
+    Title = "Uranium",
+    ToggleKey = Enum.KeyCode.RightControl,
+    Debug = true,
+    Responsive = true,
 })
 
-local Main = Window:CreateCategory("Main")
-local Home = Main:CreateTab({ Name = "Overview", Title = "Dashboard", Icon = "layout-dashboard" })
+local Tab = Window:CreateTab({ Name = "Home", Title = "Dashboard", Icon = "layout-dashboard" })
+local Section = Tab:AddSection({ Title = "Controls", Side = "Left" })
 
-local Stats = Home:AddStatRow()
-Stats:AddActiveModulesStat({ Title = "Active Modules", Glow = true })
-
-local Section = Home:AddSection({
-    Title = "Movement",
-    Icon = "zap",
-    Side = "Left",
-})
-
-Section:AddToggle({
-    Title = "Auto-Farm",
+local Toggle = Section:AddToggle({
+    Title = "Enabled",
     Default = false,
-    Keybind = Enum.KeyCode.G,
-    Flag = "AutoFarm",
-    Callback = function(state)
-        print("AutoFarm:", state)
-    end,
+    Flag = "Enabled",
+    Callback = function(value) print("Enabled:", value) end,
 })
 
-Section:AddSlider({
-    Title = "WalkSpeed",
-    Min = 16,
-    Max = 200,
-    Default = 16,
-    Suffix = " ws",
-    Flag = "WalkSpeed",
-    Callback = function(val)
-        local char = game.Players.LocalPlayer.Character
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
-        if hum then hum.WalkSpeed = val end
-    end,
+Toggle:OnChanged(function(value, previous)
+    print("Changed from", previous, "to", value)
+end)
+
+local Slider = Section:AddSlider({
+    Title = "Speed", Min = 0, Max = 100, Default = 25, Flag = "Speed",
+})
+
+local Text = Section:AddTextArea({
+    Title = "Notes", Placeholder = "Write something...", MaxCharacters = 300,
+    CharacterCounter = true, Flag = "Notes",
+})
+
+local Amount = Section:AddNumericInput({
+    Title = "Amount", Min = 0, Max = 500, Step = 5, Default = 25, Flag = "Amount",
+})
+
+local Foldout = Section:AddCollapsible({ Title = "Advanced", DefaultExpanded = false })
+Foldout:AddLabel("Additional information")
+Foldout:AddButton({ Title = "Run action", Callback = function() print("Action") end })
+
+local Dialog = Window:CreateDialog({
+    Title = "Confirm",
+    Description = "Do you want to continue?",
+    OnConfirm = function() print("Confirmed") end,
+    OnCancel = function() print("Cancelled") end,
+})
+
+-- Existing flags remain available.
+Uranium.Flags.Speed:SetValue(50)
+print(Uranium.StateManager:Get("Speed"))
+
+-- Clean up the window and its tracked global connections.
+Window:OnUnload(function() print("Window unloaded") end)
+-- Window:Unload()
+```
+
+## Window configuration
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `Title` | string | `"Uranium"` | Window title |
+| `Size` | UDim2 | `900 x 565` | Base window size |
+| `ToggleKey` | Enum.KeyCode | RightControl | Visibility shortcut |
+| `UnlockMouse` | boolean | true | Allow mouse use while open |
+| `Debug` | boolean | false | Show additional callback error notifications |
+| `Responsive` | boolean | true | Enable viewport scaling and compact columns |
+| `ResponsiveMinScale` | number | 0.48 | Minimum UI scale |
+| `ResponsiveMaxScale` | number | 1 | Maximum UI scale |
+| `CompactBreakpoint` | number | 740 | Width at which Bento columns stack |
+| `MobileToggle` | boolean | true | Floating toggle on touch devices |
+
+## Categories, tabs and sections
+
+```lua
+local Category = Window:CreateCategory("Gameplay")
+local Tab = Category:CreateTab({ Name = "Movement", Title = "Movement", Icon = "zap" })
+local Section = Tab:AddSection({ Title = "Character", Side = "Left", Glow = false })
+
+-- Shorthand:
+local OtherTab = Window:CreateTab({ Name = "Settings", Category = "System" })
+```
+
+- `Window:CreateCategory(name)`
+- `Category:CreateTab(config)`
+- `Window:CreateTab(config)`
+- `Tab:AddSection(config)`
+- `Tab:AddStatRow()`
+
+Sections support `Side = "Left"`, `"Right"`, or `"Full"`. When omitted, Uranium balances the two columns.
+
+## Controls
+
+| Method | Main options | Returns |
+|---|---|---|
+| `AddToggle` | Title, Description, Default, Keybind, CountAsModule, Flag, Callback | Toggle control |
+| `AddSlider` | Title, Min, Max, Default, Rounding, Suffix, Flag, Callback | Slider control |
+| `AddDropdown` | Title, Values, Default, Multi, Flag, Callback | Dropdown control |
+| `AddSearchDropdown` | Title, Values, Default, Multi, MaxHeight, Flag, Callback | Search dropdown |
+| `AddPlayerList` | Title, Flag and player-list options | Player-list control |
+| `AddButton` | Title, Icon, Style, Callback | TextButton instance |
+| `AddInput` | Title, Placeholder, Default, Numeric, Finished, Flag, Callback | Input control |
+| `AddTextArea` | Title, Description, Placeholder, Default, MaxCharacters, CharacterCounter, Finished, Flag, Callback | TextArea control |
+| `AddNumericInput` | Title, Min, Max, Default, Step, Decimals, Suffix, Flag, Callback | Numeric input |
+| `AddKeybind` | Title, Default, Mode, Flag, Callback, ChangedCallback | Keybind control |
+| `AddColorPicker` | Title, Default, Flag, Callback | Color picker |
+| `AddProgress` | Title, Value, Max, Suffix, Color | Progress control |
+| `AddImage` | Title, Image, Size/Height, AspectRatio, CornerRadius, Callback, Tooltip | Image control |
+| `AddCollapsible` | Title, DefaultExpanded, Tooltip | Collapsible container |
+| `AddParagraph` | Title, Content | Paragraph control |
+| `AddLabel` | text | Label control |
+| `AddDivider` | no options | Divider instance |
+
+### Component lifecycle
+
+Table-backed controls registered through sections expose common lifecycle methods:
+
+```lua
+Control:SetVisible(false)
+Control:GetVisible()
+Control:SetDisabled(true)
+Control:GetDisabled()
+Control:SetTitle("Updated title")
+Control:SetDescription("Updated description")
+Control:SetTooltip("Context help")
+Control:Destroy()
+```
+
+Controls with values expose `SetValue(value, silent)` and `GetValue()`. A control can subscribe to changes:
+
+```lua
+local connection = Control:OnChanged(function(value, previous)
+    print(value, previous)
+end)
+
+connection:Disconnect()
+Control:OnDestroy(function() print("Control destroyed") end)
+```
+
+The existing `AddButton` returns its Roblox TextButton instance; it is not a table-backed control and therefore does not expose the common lifecycle wrapper.
+
+### Collapsible content
+
+```lua
+local Foldout = Section:AddCollapsible({
+    Title = "Advanced settings",
+    DefaultExpanded = false,
+})
+
+Foldout:AddLabel("Extra information")
+Foldout:AddButton({ Title = "Execute", Callback = function() print("Executed") end })
+Foldout:SetExpanded(true)
+```
+
+### Dialogs
+
+```lua
+local dialog = Window:CreateDialog({
+    Title = "Delete configuration?",
+    Description = "This action cannot be undone.",
+    Buttons = {
+        { Title = "Delete", Primary = true, Callback = function() print("Deleted") end },
+        { Title = "Cancel", Callback = function() print("Cancelled") end },
+    },
+    OnClose = function(action) print("Closed:", action) end,
+})
+
+dialog:SetTitle("Confirm deletion")
+dialog:SetDescription("Please confirm this action.")
+-- dialog:Close("programmatic")
+```
+
+`Window:ShowDialog(config)` is an alias for `Window:CreateDialog(config)`. A dialog can receive a `Content` callback: `Content = function(contentFrame, dialog) ... end`.
+
+## State and events
+
+Every flagged control is registered with both `Uranium.Flags` and `Uranium.StateManager`.
+
+```lua
+Uranium.StateManager:Set("Speed", 42)
+local speed = Uranium.StateManager:Get("Speed")
+local allValues = Uranium.StateManager:GetAll()
+
+local stateConnection = Uranium:On("StateChanged", function(flag, value, previous, source)
+    print(flag, value, previous)
+end)
+stateConnection:Disconnect()
+```
+
+Supported global events include `StateChanged` and `ThemeChanged`. Window events include `TabChanged`, `Opened`, `Closed`, `Unload`, `ControlChanged`, `DialogOpened`, and `ActiveModulesChanged`.
+
+```lua
+local tabConnection = Window:On("TabChanged", function(newTab, previousTab) end)
+local unloadConnection = Window:OnUnload(function() end)
+```
+
+Module listeners can be disconnected:
+
+```lua
+local moduleConnection = Window:OnActiveModulesChanged(function(count, total, names) end)
+moduleConnection:Disconnect()
+```
+
+## Themes
+
+Existing color theme keys remain supported. Custom theme groups can also be stored:
+
+```lua
+Uranium:ApplyTheme({
+    Accent = Color3.fromRGB(163, 230, 53),
+    WindowBg = Color3.fromRGB(13, 15, 13),
+    TextSizes = { Title = 16, Body = 12 },
+    CornerRadii = { Card = 14, Control = 9 },
+    Transparency = { Card = 0.1 },
+    Animations = { Enabled = true, Speed = 1 },
+    Custom = { Font = Enum.Font.Gotham },
+})
+
+local customTheme = Uranium:CreateTheme({
+    Accent = Color3.fromRGB(120, 220, 80),
 })
 ```
 
-## Structure
+The custom groups are theme metadata for consumers and addons. Only existing color bindings are automatically applied to current UI instances; custom font, corner, transparency and animation metadata must be consumed by components that support those options.
+
+`Uranium:OnThemeChanged(callback)` subscribes to theme updates. Existing ThemeManager compatibility is retained.
+
+## Stats and notifications
+
+```lua
+local Stats = Tab:AddStatRow()
+local PlayersStat = Stats:AddStat({ Title = "Players", Value = "0", Icon = "users" })
+PlayersStat:SetValue("12")
+PlayersStat:SetSubtext("In this server")
+PlayersStat:SetBadge("Live", "Accent")
+PlayersStat:SetIcon("users")
+PlayersStat:SetGlow(true)
+
+Uranium:Notify({ Title = "Saved", Content = "Configuration saved.", Type = "Success", Duration = 3 })
+```
+
+## Addons
+
+The existing addons remain in `src/`:
+
+- `ThemeManager.lua` — theme presets and theme controls.
+- `SaveManager.lua` — configuration save/load/autoload.
+- `Watermark.lua` — draggable FPS and ping display.
+- `KeybindList.lua` — active module HUD.
+
+Use the existing addon setup instructions in their source files and the previous examples. The core retains `Uranium.Flags` to preserve compatibility with existing scripts and SaveManager.
+
+## Project structure
 
 ```text
 src/
-├── Uranium.lua        # Core library
-├── ThemeManager.lua   # Live color presets & custom JSON themes
-├── SaveManager.lua    # Config save / load / delete / autoload
-├── Watermark.lua      # Draggable FPS & Ping pill
-└── KeybindList.lua    # Floating active modules HUD
+├── Uranium.lua
+├── ThemeManager.lua
+├── SaveManager.lua
+├── Watermark.lua
+└── KeybindList.lua
 examples/
-└── Example.lua        # Full demo with all controls and addons
+└── Example.lua
 ```
 
-## API Overview
+## Compatibility and limitations
 
-### Categories & Tabs
-```lua
-local Gameplay = Window:CreateCategory("Gameplay")
-local Combat = Gameplay:CreateTab({ Name = "Combat", Icon = "crosshair" })
-
--- Shorthand without storing a category variable
-local Settings = Window:CreateTab({ Name = "Settings", Icon = "settings", Category = "System" })
-```
-Icons accept Lucide names (via `lucide-roblox-direct` with Fluent fallback) or raw `rbxassetid://` strings.
-
-### Sections & Controls
-`Tab:AddSection` supports `Side = "Left"`, `"Right"`, or `"Full"` (auto-balances when omitted) and optional `Glow = true`.
-
-* `AddToggle({ Title, Description, Default, Keybind, CountAsModule, Flag, Callback })`
-* `AddSlider({ Title, Min, Max, Default, Rounding, Suffix, Flag, Callback })`
-* `AddDropdown({ Title, Values, Default, Multi, Flag, Callback })`
-* `AddButton({ Title, Icon, Style, Callback })` — `Style`: `"Primary"`, `"Secondary"`, `"Danger"`
-* `AddInput({ Title, Placeholder, Default, Numeric, Finished, Flag, Callback })`
-* `AddKeybind({ Title, Default, Mode, Flag, Callback, ChangedCallback })` — `Mode`: `"Toggle"`, `"Hold"`, `"Always"`
-* `AddColorPicker({ Title, Default, Flag, Callback })`
-* `AddProgress({ Title, Value, Max, Suffix, Color })`
-* `AddParagraph({ Title, Content })`, `AddLabel(text)`, `AddDivider()`
-
-### Stat Cards & Action Menus
-Top stat cards support a dropdown menu on their `⋮` button through `Menu` or `:SetMenu(...)`:
-```lua
-local PlayersStat = Stats:AddStat({
-    Title = "Players",
-    Value = #game.Players:GetPlayers(),
-    Icon = "users",
-})
-
-PlayersStat:SetMenu({
-    { Header = "SERVER" },
-    { Title = "Copy JobId", Icon = "copy", Callback = function() setclipboard(game.JobId) end },
-    { Divider = true },
-    {
-        Title = "Card Glow",
-        Icon = "sparkles",
-        KeepOpen = true,
-        Checked = function() return PlayersStat:GetGlow() end,
-        Callback = function() PlayersStat:SetGlow(not PlayersStat:GetGlow()) end,
-    },
-})
-```
-
-### Addons (Themes, Configs & HUDs)
-```lua
-local ThemeManager = loadstring(game:HttpGet(repo .. "ThemeManager.lua"))()
-local SaveManager  = loadstring(game:HttpGet(repo .. "SaveManager.lua"))()
-local Watermark    = loadstring(game:HttpGet(repo .. "Watermark.lua"))()
-local KeybindList  = loadstring(game:HttpGet(repo .. "KeybindList.lua"))()
-
-ThemeManager:SetLibrary(Uranium)
-ThemeManager:SetFolder("Uranium")
-ThemeManager:ApplyToTab(Settings)
-
-SaveManager:SetLibrary(Uranium)
-SaveManager:IgnoreThemeSettings()
-SaveManager:SetFolder("Uranium/MyGame")
-SaveManager:BuildConfigSection(Settings)
-SaveManager:LoadAutoloadConfig()
-
-Watermark:SetLibrary(Uranium)
-Watermark:Create({ Title = "Uranium", ShowFPS = true, ShowPing = true })
-
-KeybindList:SetLibrary(Uranium, Window)
-KeybindList:Create({ Title = "Active Modules" })
-```
-
-### Helpers & Behavior
-* Read or update any flagged control with `Uranium.Flags["FlagName"]:GetValue()` / `:SetValue(val)`.
-* `Uranium:Notify({ Title, Content, Type, Duration })` (`"Info"`, `"Success"`, `"Warning"`, `"Error"`).
-* `Window:Toggle()`, `Window:Unload()`, `Window:GetActiveModules()`, `Window:DisableAllModules()`.
-* Right-clicking outside the window rotates the game camera normally while the UI stays open.
-* The bottom-left footer `⋮` menu toggles between User Profile / Current Game and lets you censor your name or ID.
+- Existing method names and the original Dark Bento layout are retained.
+- The current core remains a single distributable `Uranium.lua`; the addon files remain separate.
+- `SetTooltip` creates a contextual tooltip for table-backed controls.
+- Responsive scaling and compact-column behavior were already present; the new options make them configurable.
+- Theme metadata groups are stored and emitted through theme events; arbitrary custom metadata does not automatically restyle every existing instance.
+- This repository change has not been executed inside Roblox in this environment. Validate UI behavior, executor-specific APIs, and addon interactions in a real Roblox client before publishing a release.
