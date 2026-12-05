@@ -385,6 +385,8 @@ function Uranium:UpdateTheme()
     if gui and gui.Parent then
         local textSizes = self.Theme.TextSizes or {}
         local cornerRadii = self.Theme.CornerRadii or {}
+        local transparency = self.Theme.Transparency or {}
+        local custom = self.Theme.Custom or {}
         for _, node in ipairs(gui:GetDescendants()) do
             if node:IsA("TextLabel") or node:IsA("TextButton") or node:IsA("TextBox") then
                 if type(textSizes.Default) == "number" then node.TextSize = textSizes.Default end
@@ -396,6 +398,15 @@ function Uranium:UpdateTheme()
                 end)
             elseif node:IsA("UICorner") and type(cornerRadii.Default) == "number" then
                 node.CornerRadius = UDim.new(0, cornerRadii.Default)
+            elseif node.Name == "DropShadow" and node:IsA("ImageLabel") then
+                if type(custom.ShadowImage) == "string" then node.Image = custom.ShadowImage end
+                if type(custom.ShadowTransparency) == "number" then node.ImageTransparency = math.clamp(custom.ShadowTransparency, 0, 1) end
+            end
+            if node:IsA("GuiObject") and type(transparency.Background) == "number" then
+                node.BackgroundTransparency = math.clamp(transparency.Background, 0, 1)
+            end
+            if (node:IsA("ImageLabel") or node:IsA("ImageButton")) and type(transparency.Image) == "number" then
+                node.ImageTransparency = math.clamp(transparency.Image, 0, 1)
             end
         end
     end
