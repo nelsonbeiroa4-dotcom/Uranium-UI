@@ -6612,6 +6612,268 @@ function Uranium:CreateWindow(config)
             end
 
             -- ================================================================
+            -- CONTROL: SCRIPT GROUPBOX / TABBOX
+            -- ================================================================
+            function Section:AddGroupbox(cfg)
+                cfg = cfg or {}
+                local title = cfg.Title or "Options"
+                local wrap = Create("Frame", {
+                    Name = "Groupbox_" .. title, BackgroundColor3 = Uranium.Theme.ElementBg,
+                    BackgroundTransparency = 0.62, Size = UDim2.new(1, 0, 0, 0),
+                    AutomaticSize = Enum.AutomaticSize.Y, ClipsDescendants = true,
+                    ZIndex = 8, Parent = body,
+                })
+                AddCorner(wrap, 9)
+                local stroke = AddStroke(wrap, Uranium.Theme.ElementStroke, 1, 0.55)
+                Uranium:_BindTheme(wrap, "BackgroundColor3", "ElementBg")
+                Uranium:_BindTheme(stroke, "Color", "ElementStroke")
+                local heading = Create("TextLabel", {
+                    BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 8),
+                    Size = UDim2.new(1, -24, 0, 18), FontFace = Uranium.Fonts.Bold,
+                    Text = title, TextColor3 = Uranium.Theme.TextPrimary, TextSize = 12,
+                    TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9, Parent = wrap,
+                })
+                Uranium:_BindTheme(heading, "TextColor3", "TextPrimary")
+                local content = Create("Frame", {
+                    BackgroundTransparency = 1, Position = UDim2.fromOffset(9, 32),
+                    Size = UDim2.new(1, -18, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+                    ZIndex = 9, Parent = wrap,
+                }, {
+                    Create("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
+                    Create("UIPadding", { PaddingBottom = UDim.new(0, 10) }),
+                })
+                local group = {
+                    Type = "Groupbox", _Frame = wrap, _Content = content,
+                    _Children = {}, _Section = Section, _Window = Window,
+                }
+                function group:AddLabel(text)
+                    local label = Create("TextLabel", {
+                        BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0),
+                        AutomaticSize = Enum.AutomaticSize.Y, FontFace = Uranium.Fonts.Regular,
+                        Text = tostring(text or ""), TextColor3 = Uranium.Theme.TextSecondary,
+                        TextSize = 11, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+                        ZIndex = 10, Parent = self._Content,
+                    })
+                    Uranium:_BindTheme(label, "TextColor3", "TextSecondary")
+                    local obj = { Type = "Label", Value = label.Text }
+                    function obj:SetText(nextText) label.Text = tostring(nextText or ""); obj.Value = label.Text end
+                    function obj:GetText() return label.Text end
+                    RegisterItem(label, label.Text, obj, { Title = label.Text, _TitleLabel = label })
+                    table.insert(self._Children, obj)
+                    return obj
+                end
+                function group:AddButton(buttonCfg)
+                    buttonCfg = buttonCfg or {}
+                    local button = Create("TextButton", {
+                        BackgroundColor3 = buttonCfg.Style == "Primary" and Uranium.Theme.AccentDark or Uranium.Theme.InputBg,
+                        Size = UDim2.new(1, 0, 0, 31), Text = tostring(buttonCfg.Title or "Button"),
+                        FontFace = Uranium.Fonts.Medium,
+                        TextColor3 = buttonCfg.Style == "Primary" and Uranium.Theme.Accent or Uranium.Theme.TextPrimary,
+                        TextSize = 11, ZIndex = 10, Parent = self._Content,
+                    })
+                    AddCorner(button, 7)
+                    local obj = { Type = "Button", Value = button.Text }
+                    function obj:SetTitle(nextTitle) button.Text = tostring(nextTitle or ""); obj.Value = button.Text end
+                    button.MouseButton1Click:Connect(function()
+                        if buttonCfg.Callback then Uranium:SafeCallback("GroupboxButton:" .. tostring(buttonCfg.Title), buttonCfg.Callback) end
+                    end)
+                    RegisterItem(button, buttonCfg.Title or "Button", obj, { Title = buttonCfg.Title or "Button", _TitleLabel = button, Tooltip = buttonCfg.Tooltip })
+                    table.insert(self._Children, obj)
+                    return obj
+                end
+                function group:AddToggle(toggleCfg)
+                    toggleCfg = toggleCfg or {}
+                    local itemTitle = toggleCfg.Title or "Toggle"
+                    local state = toggleCfg.Default == true
+                    local row = Create("TextButton", {
+                        BackgroundColor3 = Uranium.Theme.InputBg, BackgroundTransparency = 0.1,
+                        Size = UDim2.new(1, 0, 0, 32), Text = "", AutoButtonColor = false,
+                        ZIndex = 10, Parent = self._Content,
+                    })
+                    AddCorner(row, 7)
+                    local label = Create("TextLabel", {
+                        BackgroundTransparency = 1, Position = UDim2.fromOffset(9, 0),
+                        Size = UDim2.new(1, -64, 1, 0), Text = itemTitle,
+                        FontFace = Uranium.Fonts.Medium, TextColor3 = Uranium.Theme.TextPrimary,
+                        TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 11, Parent = row,
+                    })
+                    local stateLabel = Create("TextLabel", {
+                        BackgroundTransparency = 1, Position = UDim2.new(1, -54, 0, 0),
+                        Size = UDim2.fromOffset(46, 32), Text = state and "ON" or "OFF",
+                        FontFace = Uranium.Fonts.Bold, TextColor3 = state and Uranium.Theme.Accent or Uranium.Theme.TextMuted,
+                        TextSize = 10, ZIndex = 11, Parent = row,
+                    })
+                    Uranium:_BindTheme(label, "TextColor3", "TextPrimary")
+                    local obj = { Type = "Toggle", Value = state }
+                    function obj:SetValue(nextState, silent)
+                        if self._Destroyed then return false end
+                        local previous = state
+                        state, obj.Value = nextState == true, nextState == true
+                        stateLabel.Text = state and "ON" or "OFF"
+                        stateLabel.TextColor3 = state and Uranium.Theme.Accent or Uranium.Theme.TextMuted
+                        if not silent and toggleCfg.Callback then Uranium:SafeCallback("GroupboxToggle:" .. itemTitle, toggleCfg.Callback, state) end
+                        return previous ~= state
+                    end
+                    function obj:GetValue() return state end
+                    row.MouseButton1Click:Connect(function() obj:SetValue(not state) end)
+                    RegisterItem(row, itemTitle, obj, {
+                        Flag = toggleCfg.Flag, Title = itemTitle, _TitleLabel = label,
+                        Tooltip = toggleCfg.Tooltip, Dependency = toggleCfg.Dependency,
+                    })
+                    table.insert(self._Children, obj)
+                    return obj
+                end
+                function group:AddInput(inputCfg)
+                    inputCfg = inputCfg or {}
+                    local itemTitle = inputCfg.Title or "Input"
+                    local row = Create("Frame", {
+                        BackgroundColor3 = Uranium.Theme.InputBg, BackgroundTransparency = 0.1,
+                        Size = UDim2.new(1, 0, 0, 34), ZIndex = 10, Parent = self._Content,
+                    })
+                    AddCorner(row, 7)
+                    local label = Create("TextLabel", {
+                        BackgroundTransparency = 1, Position = UDim2.fromOffset(8, 0),
+                        Size = UDim2.new(0.38, -8, 1, 0), Text = itemTitle,
+                        FontFace = Uranium.Fonts.Medium, TextColor3 = Uranium.Theme.TextPrimary,
+                        TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 11, Parent = row,
+                    })
+                    local input = Create("TextBox", {
+                        BackgroundTransparency = 1, Position = UDim2.new(0.38, 0, 0, 0),
+                        Size = UDim2.new(0.62, -8, 1, 0), Text = tostring(inputCfg.Default or ""),
+                        PlaceholderText = inputCfg.Placeholder or "Enter value",
+                        FontFace = Uranium.Fonts.Regular, TextColor3 = Uranium.Theme.TextPrimary,
+                        PlaceholderColor3 = Uranium.Theme.TextMuted, TextSize = 10,
+                        TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false, ZIndex = 11, Parent = row,
+                    })
+                    Uranium:_BindTheme(label, "TextColor3", "TextPrimary")
+                    Uranium:_BindTheme(input, "TextColor3", "TextPrimary")
+                    local value = input.Text
+                    local updating = false
+                    local obj = { Type = "Input", Value = value }
+                    function obj:SetValue(nextValue, silent)
+                        value, obj.Value = tostring(nextValue or ""), tostring(nextValue or "")
+                        updating = true; input.Text = value; updating = false
+                        if not silent and inputCfg.Callback then Uranium:SafeCallback("GroupboxInput:" .. itemTitle, inputCfg.Callback, value) end
+                    end
+                    function obj:GetValue() return value end
+                    input:GetPropertyChangedSignal("Text"):Connect(function()
+                        if updating then return end
+                        local previous = value
+                        value, obj.Value = input.Text, input.Text
+                        if previous ~= value then obj:NotifyChanged(value, previous) end
+                        if inputCfg.Callback then Uranium:SafeCallback("GroupboxInput:" .. itemTitle, inputCfg.Callback, value) end
+                    end)
+                    RegisterItem(row, itemTitle .. " " .. (inputCfg.Placeholder or ""), obj, {
+                        Flag = inputCfg.Flag, Title = itemTitle, _TitleLabel = label, Tooltip = inputCfg.Tooltip,
+                    })
+                    table.insert(self._Children, obj)
+                    return obj
+                end
+                function group:AddDropdown(dropCfg)
+                    dropCfg = dropCfg or {}
+                    local itemTitle = dropCfg.Title or "Dropdown"
+                    local options = dropCfg.Values or dropCfg.Options or {}
+                    local selected = dropCfg.Default or options[1]
+                    local function optionValue(option) return type(option) == "table" and (option.Value ~= nil and option.Value or option.Name) or option end
+                    local function optionTitle(option) return type(option) == "table" and (option.Title or option.Label or option.Name or tostring(option.Value)) or tostring(option) end
+                    local button = Create("TextButton", {
+                        BackgroundColor3 = Uranium.Theme.InputBg, Size = UDim2.new(1, 0, 0, 32),
+                        Text = itemTitle .. ": " .. tostring(selected or "None"),
+                        FontFace = Uranium.Fonts.Medium, TextColor3 = Uranium.Theme.TextPrimary,
+                        TextSize = 10, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 10, Parent = self._Content,
+                    })
+                    AddCorner(button, 7)
+                    Uranium:_BindTheme(button, "BackgroundColor3", "InputBg")
+                    Uranium:_BindTheme(button, "TextColor3", "TextPrimary")
+                    local obj = { Type = "Dropdown", Value = selected, Values = options }
+                    function obj:SetValue(nextValue, silent)
+                        local found = false
+                        for _, option in ipairs(options) do if optionValue(option) == nextValue then found = true break end end
+                        if not found then return false end
+                        local previous = selected
+                        selected, obj.Value = nextValue, nextValue
+                        local labelText = tostring(nextValue)
+                        for _, option in ipairs(options) do if optionValue(option) == nextValue then labelText = optionTitle(option) break end end
+                        button.Text = itemTitle .. ": " .. labelText
+                        if not silent and dropCfg.Callback then Uranium:SafeCallback("GroupboxDropdown:" .. itemTitle, dropCfg.Callback, selected) end
+                        return previous ~= selected
+                    end
+                    function obj:GetValue() return selected end
+                    button.MouseButton1Click:Connect(function()
+                        if #options == 0 then return end
+                        local nextIndex = 1
+                        for index, option in ipairs(options) do if optionValue(option) == selected then nextIndex = (index % #options) + 1 break end end
+                        obj:SetValue(optionValue(options[nextIndex]))
+                    end)
+                    RegisterItem(button, itemTitle, obj, { Flag = dropCfg.Flag, Title = itemTitle, Tooltip = dropCfg.Tooltip })
+                    table.insert(self._Children, obj)
+                    return obj
+                end
+                local registered = RegisterItem(wrap, title, group, { Title = title, _TitleLabel = heading, Tooltip = cfg.Tooltip })
+                local baseDestroy = group.Destroy
+                function group:Destroy()
+                    for index = #self._Children, 1, -1 do
+                        local child = self._Children[index]
+                        if child and child.Destroy then pcall(function() child:Destroy() end) end
+                    end
+                    table.clear(self._Children)
+                    baseDestroy(self)
+                end
+                group._RegisteredItem = registered
+                return group
+            end
+
+            function Section:AddTabbox(cfg)
+                local group = Section:AddGroupbox(cfg or { Title = "Options" })
+                group.Type = "Tabbox"
+                group._Tabs = {}
+                local tabBar = Create("Frame", {
+                    BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 28),
+                    ZIndex = 10, Parent = group._Content,
+                }, {
+                    Create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }),
+                })
+                tabBar.LayoutOrder = 0
+                group._TabBar = tabBar
+                function group:AddTab(tabName)
+                    tabName = tostring(tabName or ("Tab " .. tostring(#self._Tabs + 1)))
+                    local button = Create("TextButton", {
+                        BackgroundColor3 = Uranium.Theme.InputBg, Size = UDim2.new(1 / math.max(#self._Tabs + 2, 2), -3, 1, 0),
+                        Text = tabName, FontFace = Uranium.Fonts.Medium, TextColor3 = Uranium.Theme.TextSecondary,
+                        TextSize = 10, LayoutOrder = #self._Tabs + 1, ZIndex = 11, Parent = tabBar,
+                    })
+                    AddCorner(button, 6)
+                    local pane = Create("Frame", {
+                        BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0),
+                        AutomaticSize = Enum.AutomaticSize.Y, Visible = false, LayoutOrder = #self._Tabs + 1,
+                        ZIndex = 10, Parent = self._Content,
+                    }, {
+                        Create("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
+                    })
+                    local proxy = {
+                        _Content = pane, _Children = self._Children,
+                        _Section = self._Section, _Window = self._Window,
+                        AddLabel = self.AddLabel, AddButton = self.AddButton,
+                        AddToggle = self.AddToggle, AddInput = self.AddInput, AddDropdown = self.AddDropdown,
+                    }
+                    function proxy:Select()
+                        for _, other in ipairs(group._Tabs) do
+                            other.Pane.Visible = other == self
+                            other.Button.BackgroundColor3 = other == self and Uranium.Theme.AccentDark or Uranium.Theme.InputBg
+                            other.Button.TextColor3 = other == self and Uranium.Theme.Accent or Uranium.Theme.TextSecondary
+                        end
+                        group._ActiveTab = self
+                    end
+                    proxy.Button, proxy.Pane = button, pane
+                    button.MouseButton1Click:Connect(function() proxy:Select() end)
+                    table.insert(self._Tabs, proxy)
+                    if #self._Tabs == 1 then proxy:Select() end
+                    return proxy
+                end
+                return group
+            end
+
+            -- ================================================================
             -- CONTROL: RADIO GROUP
             -- ================================================================
             function Section:AddRadioGroup(cfg)
