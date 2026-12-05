@@ -5347,6 +5347,281 @@ function Uranium:CreateWindow(config)
                 return InputObj
             end
 
+
+            -- ================================================================
+            -- CONTROL: MULTILINE TEXT AREA
+            -- ================================================================
+            function Section:AddTextArea(cfg)
+                cfg = cfg or {}
+                local title = cfg.Title or "Text Area"
+                local value = tostring(cfg.Default or "")
+                local maxCharacters = math.max(0, tonumber(cfg.MaxCharacters) or 0)
+                local callback = cfg.Callback
+                local finished = cfg.Finished == true
+
+                local wrap = Create("Frame", {
+                    Name = "TextArea_" .. title, BackgroundColor3 = Uranium.Theme.ElementBg,
+                    BackgroundTransparency = 0.55, Size = UDim2.new(1, 0, 0, 116), ZIndex = 8, Parent = body,
+                })
+                AddCorner(wrap, 9)
+                local stroke = AddStroke(wrap, Uranium.Theme.ElementStroke, 1, 0.55)
+                Uranium:_BindTheme(wrap, "BackgroundColor3", "ElementBg")
+                Uranium:_BindTheme(stroke, "Color", "ElementStroke")
+
+                local titleLabel = Create("TextLabel", {
+                    BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 7),
+                    Size = UDim2.new(1, -24, 0, 16), FontFace = Uranium.Fonts.Medium,
+                    Text = title, TextColor3 = Uranium.Theme.TextPrimary, TextSize = 13,
+                    TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9, Parent = wrap,
+                })
+                Uranium:_BindTheme(titleLabel, "TextColor3", "TextPrimary")
+
+                local box = Create("TextBox", {
+                    BackgroundColor3 = Uranium.Theme.InputBg, BackgroundTransparency = 0,
+                    Position = UDim2.fromOffset(10, 29), Size = UDim2.new(1, -20, 0, 68),
+                    FontFace = Uranium.Fonts.Regular, Text = value, PlaceholderText = cfg.Placeholder or "Type here...",
+                    TextColor3 = Uranium.Theme.TextPrimary, PlaceholderColor3 = Uranium.Theme.TextMuted,
+                    TextSize = 12, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+                    TextYAlignment = Enum.TextYAlignment.Top, ClearTextOnFocus = false,
+                    MultiLine = true, ZIndex = 9, Parent = wrap,
+                })
+                AddCorner(box, 7)
+                Uranium:_BindTheme(box, "BackgroundColor3", "InputBg")
+                Uranium:_BindTheme(box, "TextColor3", "TextPrimary")
+
+                local counter = Create("TextLabel", {
+                    BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 1),
+                    Position = UDim2.new(1, -12, 1, -4), Size = UDim2.fromOffset(90, 12),
+                    FontFace = Uranium.Fonts.Regular, Text = tostring(#value) .. (maxCharacters > 0 and ("/" .. maxCharacters) or ""),
+                    TextColor3 = Uranium.Theme.TextMuted, TextSize = 10,
+                    TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 10,
+                    Visible = cfg.CharacterCounter == true, Parent = wrap,
+                })
+                local obj = { Type = "TextArea", Value = value }
+                function obj:SetValue(nextValue, silent)
+                    if self._Destroyed then return false end
+                    local text = tostring(nextValue or "")
+                    if maxCharacters > 0 then text = string.sub(text, 1, maxCharacters) end
+                    value, obj.Value, box.Text = text, text, text
+                    counter.Text = tostring(#text) .. (maxCharacters > 0 and ("/" .. maxCharacters) or "")
+                    if not silent and callback then Uranium:SafeCallback("TextArea:" .. title, callback, text) end
+                    return true
+                end
+                function obj:GetValue() return value end
+                box:GetPropertyChangedSignal("Text"):Connect(function()
+                    if maxCharacters > 0 and #box.Text > maxCharacters then
+                        box.Text = string.sub(box.Text, 1, maxCharacters)
+                        return
+                    end
+                    value, obj.Value = box.Text, box.Text
+                    counter.Text = tostring(#value) .. (maxCharacters > 0 and ("/" .. maxCharacters) or "")
+                    if callback and not finished then Uranium:SafeCallback("TextArea:" .. title, callback, value) end
+                end)
+                box.FocusLost:Connect(function(enterPressed)
+                    if callback and (not finished or enterPressed) then Uranium:SafeCallback("TextArea:" .. title, callback, value) end
+                end)
+                RegisterItem(wrap, title .. " " .. (cfg.Placeholder or ""), obj, { Flag = cfg.Flag, Title = title, _TitleLabel = titleLabel, Tooltip = cfg.Tooltip })
+                return obj
+            end
+
+            -- ================================================================
+            -- CONTROL: NUMERIC INPUT / STEPPER
+            -- ================================================================
+            function Section:AddNumericInput(cfg)
+                cfg = cfg or {}
+                local title = cfg.Title or "Number"
+                local minimum = tonumber(cfg.Min) or 0
+                local maximum = tonumber(cfg.Max) or 100
+                local step = math.abs(tonumber(cfg.Step) or 1)
+                local decimals = math.clamp(tonumber(cfg.Decimals) or 0, 0, 6)
+                local suffix = tostring(cfg.Suffix or "")
+                local value = math.clamp(tonumber(cfg.Default) or minimum, minimum, maximum)
+                local callback = cfg.Callback
+                local factor = 10 ^ decimals
+                local function normalize(v)
+                    return math.clamp(math.floor((tonumber(v) * factor) + 0.5) / factor, minimum, maximum)
+                end
+                value = normalize(value)
+
+                local row = Create("Frame", {
+                    Name = "NumericInput_" .. title, BackgroundColor3 = Uranium.Theme.ElementBg,
+                    BackgroundTransparency = 0.55, Size = UDim2.new(1, 0, 0, 42), ZIndex = 8, Parent = body,
+                })
+                AddCorner(row, 9)
+                local stroke = AddStroke(row, Uranium.Theme.ElementStroke, 1, 0.55)
+                Uranium:_BindTheme(row, "BackgroundColor3", "ElementBg")
+                Uranium:_BindTheme(stroke, "Color", "ElementStroke")
+                local titleLabel = Create("TextLabel", {
+                    BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 0),
+                    Size = UDim2.new(0.45, -12, 1, 0), FontFace = Uranium.Fonts.Medium,
+                    Text = title, TextColor3 = Uranium.Theme.TextPrimary, TextSize = 13,
+                    TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9, Parent = row,
+                })
+                Uranium:_BindTheme(titleLabel, "TextColor3", "TextPrimary")
+                local field = Create("TextBox", {
+                    BackgroundColor3 = Uranium.Theme.InputBg, Position = UDim2.new(0.48, 0, 0.5, -13),
+                    Size = UDim2.new(0.34, -4, 0, 26), FontFace = Uranium.Fonts.Regular,
+                    Text = tostring(value) .. suffix, TextColor3 = Uranium.Theme.TextPrimary,
+                    TextSize = 12, ClearTextOnFocus = false, ZIndex = 9, Parent = row,
+                })
+                AddCorner(field, 7)
+                Uranium:_BindTheme(field, "BackgroundColor3", "InputBg")
+                Uranium:_BindTheme(field, "TextColor3", "TextPrimary")
+                local minus = Create("TextButton", {
+                    BackgroundColor3 = Uranium.Theme.InputBg, Position = UDim2.new(1, -54, 0.5, -13),
+                    Size = UDim2.fromOffset(24, 26), Text = "-", FontFace = Uranium.Fonts.Bold,
+                    TextColor3 = Uranium.Theme.TextPrimary, TextSize = 15, ZIndex = 9, Parent = row,
+                })
+                local plus = Create("TextButton", {
+                    BackgroundColor3 = Uranium.Theme.InputBg, Position = UDim2.new(1, -26, 0.5, -13),
+                    Size = UDim2.fromOffset(24, 26), Text = "+", FontFace = Uranium.Fonts.Bold,
+                    TextColor3 = Uranium.Theme.TextPrimary, TextSize = 15, ZIndex = 9, Parent = row,
+                })
+                AddCorner(minus, 6); AddCorner(plus, 6)
+                Uranium:_BindTheme(minus, "BackgroundColor3", "InputBg")
+                Uranium:_BindTheme(plus, "BackgroundColor3", "InputBg")
+                local obj = { Type = "NumericInput", Value = value }
+                function obj:SetValue(nextValue, silent)
+                    local number = tonumber(nextValue)
+                    if not number then return false end
+                    value = normalize(number)
+                    obj.Value = value
+                    field.Text = tostring(value) .. suffix
+                    if not silent and callback then Uranium:SafeCallback("NumericInput:" .. title, callback, value) end
+                    return true
+                end
+                function obj:GetValue() return value end
+                minus.MouseButton1Click:Connect(function() obj:SetValue(value - step) end)
+                plus.MouseButton1Click:Connect(function() obj:SetValue(value + step) end)
+                field.FocusLost:Connect(function()
+                    local parsed = tonumber((field.Text:gsub(suffix .. "$", "")))
+                    if parsed then obj:SetValue(parsed) else field.Text = tostring(value) .. suffix end
+                end)
+                RegisterItem(row, title, obj, { Flag = cfg.Flag, Title = title, _TitleLabel = titleLabel, Tooltip = cfg.Tooltip })
+                return obj
+            end
+
+            -- ================================================================
+            -- CONTROL: IMAGE / IMAGE BUTTON
+            -- ================================================================
+            function Section:AddImage(cfg)
+                cfg = cfg or {}
+                local title = cfg.Title or ""
+                local asset = tostring(cfg.Image or "")
+                local height = math.clamp(tonumber(cfg.Height or cfg.Size) or 100, 32, 320)
+                local buttonMode = cfg.Button == true or cfg.Callback ~= nil
+                local image = Create(buttonMode and "ImageButton" or "ImageLabel", {
+                    Name = "Image_" .. title, BackgroundColor3 = Uranium.Theme.ElementBg,
+                    BackgroundTransparency = 0.25, Size = UDim2.new(1, 0, 0, height),
+                    Image = asset, ScaleType = Enum.ScaleType.Fit, AutoButtonColor = false,
+                    ZIndex = 8, Parent = body,
+                })
+                AddCorner(image, tonumber(cfg.CornerRadius) or 9)
+                Uranium:_BindTheme(image, "BackgroundColor3", "ElementBg")
+                if cfg.AspectRatio then
+                    local ratio = tonumber(cfg.AspectRatio)
+                    if ratio and ratio > 0 then
+                        image.Size = UDim2.new(1, 0, 0, math.max(32, math.floor((image.AbsoluteSize.X > 0 and image.AbsoluteSize.X or 300) / ratio)))
+                    end
+                end
+                local obj = { Type = buttonMode and "ImageButton" or "Image", Value = asset }
+                function obj:SetImage(nextImage)
+                    asset = tostring(nextImage or "")
+                    obj.Value = asset
+                    image.Image = asset
+                end
+                function obj:GetImage() return asset end
+                if buttonMode then
+                    image.MouseButton1Click:Connect(function()
+                        if cfg.Callback then Uranium:SafeCallback("ImageButton:" .. title, cfg.Callback) end
+                    end)
+                end
+                RegisterItem(image, title, obj, { Title = title, Tooltip = cfg.Tooltip })
+                return obj
+            end
+
+            -- ================================================================
+            -- CONTROL: COLLAPSIBLE SECTION
+            -- ================================================================
+            function Section:AddCollapsible(cfg)
+                cfg = cfg or {}
+                local title = cfg.Title or "Collapsible"
+                local expanded = cfg.DefaultExpanded ~= false
+                local wrap = Create("Frame", {
+                    Name = "Collapsible_" .. title, BackgroundColor3 = Uranium.Theme.ElementBg,
+                    BackgroundTransparency = 0.55, Size = UDim2.new(1, 0, 0, 0),
+                    AutomaticSize = Enum.AutomaticSize.Y, ClipsDescendants = true,
+                    ZIndex = 8, Parent = body,
+                })
+                AddCorner(wrap, 9)
+                local stroke = AddStroke(wrap, Uranium.Theme.ElementStroke, 1, 0.55)
+                Uranium:_BindTheme(wrap, "BackgroundColor3", "ElementBg")
+                Uranium:_BindTheme(stroke, "Color", "ElementStroke")
+                local header = Create("TextButton", {
+                    BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 38),
+                    Text = "", AutoButtonColor = false, ZIndex = 9, Parent = wrap,
+                })
+                local label = Create("TextLabel", {
+                    BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 0),
+                    Size = UDim2.new(1, -44, 1, 0), FontFace = Uranium.Fonts.Medium,
+                    Text = title, TextColor3 = Uranium.Theme.TextPrimary, TextSize = 13,
+                    TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 10, Parent = header,
+                })
+                Uranium:_BindTheme(label, "TextColor3", "TextPrimary")
+                local chevron = Create("TextLabel", {
+                    BackgroundTransparency = 1, Position = UDim2.new(1, -30, 0, 0),
+                    Size = UDim2.fromOffset(20, 38), FontFace = Uranium.Fonts.Bold,
+                    Text = expanded and "−" or "+", TextColor3 = Uranium.Theme.TextMuted,
+                    TextSize = 16, ZIndex = 10, Parent = header,
+                })
+                local content = Create("Frame", {
+                    BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 38),
+                    Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+                    Visible = expanded, ZIndex = 9, Parent = wrap,
+                }, {
+                    Create("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingBottom = UDim.new(0, 12) }),
+                    Create("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
+                })
+                local obj = { Type = "Collapsible", Expanded = expanded, Content = content }
+                function obj:SetExpanded(state)
+                    expanded = state == true
+                    obj.Expanded = expanded
+                    content.Visible = expanded
+                    chevron.Text = expanded and "−" or "+"
+                    task.defer(SyncColumnsHeight)
+                end
+                function obj:AddLabel(text)
+                    local labelObj = Create("TextLabel", {
+                        BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0),
+                        AutomaticSize = Enum.AutomaticSize.Y, FontFace = Uranium.Fonts.Regular,
+                        Text = tostring(text or ""), TextColor3 = Uranium.Theme.TextSecondary,
+                        TextSize = 12, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+                        ZIndex = 10, Parent = content,
+                    })
+                    Uranium:_BindTheme(labelObj, "TextColor3", "TextSecondary")
+                    return { SetText = function(_, value) labelObj.Text = tostring(value or "") end, Destroy = function() labelObj:Destroy() end }
+                end
+                function obj:AddButton(buttonCfg)
+                    buttonCfg = buttonCfg or {}
+                    local button = Create("TextButton", {
+                        BackgroundColor3 = Uranium.Theme.InputBg, Size = UDim2.new(1, 0, 0, 32),
+                        Text = tostring(buttonCfg.Title or "Button"), FontFace = Uranium.Fonts.Medium,
+                        TextColor3 = Uranium.Theme.TextPrimary, TextSize = 12, ZIndex = 10, Parent = content,
+                    })
+                    AddCorner(button, 7)
+                    Uranium:_BindTheme(button, "BackgroundColor3", "InputBg")
+                    Uranium:_BindTheme(button, "TextColor3", "TextPrimary")
+                    button.MouseButton1Click:Connect(function()
+                        if buttonCfg.Callback then Uranium:SafeCallback("CollapsibleButton", buttonCfg.Callback) end
+                    end)
+                    return { Destroy = function() button:Destroy() end, SetTitle = function(_, v) button.Text = tostring(v) end }
+                end
+                header.MouseButton1Click:Connect(function() obj:SetExpanded(not expanded) end)
+                obj:SetExpanded(expanded)
+                RegisterItem(wrap, title, obj, { Title = title, _TitleLabel = label, Tooltip = cfg.Tooltip })
+                return obj
+            end
+
             -- ================================================================
             -- CONTROL: KEYBIND
             -- ================================================================
