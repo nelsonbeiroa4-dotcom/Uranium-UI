@@ -1,11 +1,11 @@
 --[[
     Uranium UI - Dialog Auto-Sizing Visual QA
-    Loads the dialog sizing feature branch and opens short, medium and long dialogs.
+    Loads the main branch and opens short, medium and long dialogs.
     Run in a Roblox client/executor. Compare the panel dimensions and confirm that
     Continue / Cancel remain aligned and readable in each case.
 ]]
 
-local repo = "https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/feature/dialog-auto-sizing/src/"
+local repo = "https://raw.githubusercontent.com/nelsonbeiroa4-dotcom/Uranium-UI/main/src/"
 local source = game:HttpGet(repo .. "Uranium.lua?v=" .. tostring(os.time()))
 local chunk, compileError = loadstring(source)
 assert(chunk, compileError or "Could not compile Uranium.lua")
