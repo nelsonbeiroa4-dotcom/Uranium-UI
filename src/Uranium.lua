@@ -9,6 +9,7 @@ local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local CoreGui = game:GetService("CoreGui")
+local TextService = game:GetService("TextService")
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -2859,6 +2860,41 @@ function Uranium:CreateWindow(config)
     function Window:CreateDialog(cfg)
         cfg = cfg or {}
         if self._Unloaded then return nil end
+
+        local buttons = cfg.Buttons or {
+            { Title = cfg.ConfirmText or "Confirm", Primary = true, Callback = cfg.OnConfirm },
+            { Title = cfg.CancelText or "Cancel", Callback = cfg.OnCancel },
+        }
+        local buttonGap = 8
+        local hasCustomContent = type(cfg.Content) == "function"
+
+        local function MeasureDialogText(text, textSize, maxWidth)
+            text = tostring(text or "")
+            if text == "" then return Vector2.new(0, 0) end
+
+            local width = tonumber(maxWidth) or 10000
+            local ok, bounds = pcall(function()
+                return TextService:GetTextSize(
+                    text,
+                    textSize,
+                    Enum.Font.Roboto,
+                    Vector2.new(width, 100000)
+                )
+            end)
+            if ok and typeof(bounds) == "Vector2" then
+                return bounds
+            end
+
+            local longestLine = 0
+            local lineCount = 0
+            for line in (text .. "\n"):gmatch("(.-)\n") do
+                local lineWidth = #line * textSize * 0.54
+                longestLine = math.max(longestLine, lineWidth)
+                lineCount = lineCount + math.max(1, math.ceil(lineWidth / math.max(width, 1)))
+            end
+            return Vector2.new(math.min(longestLine, width), math.max(1, lineCount) * textSize * 1.25)
+        end
+
         local overlay = Create("Frame", {
             Name = "UraniumDialogOverlay", BackgroundColor3 = Color3.new(0, 0, 0),
             BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1),
@@ -2866,39 +2902,44 @@ function Uranium:CreateWindow(config)
         })
         local panel = Create("Frame", {
             Name = "UraniumDialog", AnchorPoint = Vector2.new(0.5, 0.5),
-            Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(360, cfg.Content and 260 or 190),
+            Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(360, 190),
             BackgroundColor3 = Uranium.Theme.CardBg, ZIndex = 151, Parent = overlay,
         })
         AddCorner(panel, 14)
         local panelStroke = AddStroke(panel, Uranium.Theme.CardStroke, 1)
         local panelScale = Create("UIScale", { Scale = 0.94, Parent = panel })
-        Tween(overlay, 0.16, { BackgroundTransparency = 0.42 })
-        TweenSpring(panelScale, 0.2, { Scale = 1 })
         Uranium:_BindTheme(panel, "BackgroundColor3", "CardBg")
         Uranium:_BindTheme(panelStroke, "Color", "CardStroke")
+
         local title = Create("TextLabel", {
             BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 16),
             Size = UDim2.new(1, -64, 0, 24), FontFace = Uranium.Fonts.Bold,
-            Text = cfg.Title or "Confirmation", TextColor3 = Uranium.Theme.TextPrimary,
-            TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 152, Parent = panel,
+            Text = tostring(cfg.Title or "Confirmation"), TextColor3 = Uranium.Theme.TextPrimary,
+            TextSize = 16, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+            TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 152, Parent = panel,
         })
         Uranium:_BindTheme(title, "TextColor3", "TextPrimary")
+
         local description = Create("TextLabel", {
             BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 48),
-            Size = UDim2.new(1, -36, 0, 56), FontFace = Uranium.Fonts.Regular,
-            Text = cfg.Description or "", TextColor3 = Uranium.Theme.TextSecondary,
+            Size = UDim2.new(1, -36, 0, 18), FontFace = Uranium.Fonts.Regular,
+            Text = tostring(cfg.Description or ""), TextColor3 = Uranium.Theme.TextSecondary,
             TextSize = 12, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
             TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 152, Parent = panel,
         })
         Uranium:_BindTheme(description, "TextColor3", "TextSecondary")
+
         local content = Create("Frame", {
-            BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 108),
-            Size = UDim2.new(1, -36, 0, cfg.Content and 66 or 20), ZIndex = 152, Parent = panel,
+            BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 78),
+            Size = UDim2.new(1, -36, 0, hasCustomContent and 66 or 0),
+            Visible = hasCustomContent, ZIndex = 152, Parent = panel,
         })
+
         local buttonHolder = Create("Frame", {
-            BackgroundTransparency = 1, Position = UDim2.new(0, 18, 1, -46),
+            BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 0),
             Size = UDim2.new(1, -36, 0, 30), ZIndex = 152, Parent = panel,
         })
+
         local dialog = { Closed = false, Frame = panel, Content = content, _Window = self }
         local closeButton = Create("TextButton", {
             BackgroundTransparency = 1, Position = UDim2.new(1, -34, 0, 10),
@@ -2906,8 +2947,101 @@ function Uranium:CreateWindow(config)
             TextColor3 = Uranium.Theme.TextMuted, TextSize = 20, ZIndex = 153, Parent = panel,
         })
         Uranium:_BindTheme(closeButton, "TextColor3", "TextMuted")
-        function dialog:SetTitle(text) title.Text = tostring(text or "") end
-        function dialog:SetDescription(text) description.Text = tostring(text or "") end
+
+        local buttonInstances = {}
+        local widestButtonText = 0
+        for index, buttonCfg in ipairs(buttons) do
+            local buttonText = tostring(buttonCfg.Title or ("Action " .. index))
+            widestButtonText = math.max(widestButtonText, MeasureDialogText(buttonText, 12, 10000).X)
+            local button = Create("TextButton", {
+                BackgroundColor3 = buttonCfg.Primary and Uranium.Theme.Accent or Uranium.Theme.InputBg,
+                Position = UDim2.fromOffset(0, 0), Size = UDim2.fromOffset(72, 30),
+                Text = buttonText, FontFace = Uranium.Fonts.Medium,
+                TextColor3 = buttonCfg.Primary and GetContrastColor(Uranium.Theme.Accent) or Uranium.Theme.TextPrimary,
+                TextSize = 12, TextWrapped = false, ZIndex = 153, Parent = buttonHolder,
+            })
+            AddCorner(button, 7)
+            if buttonCfg.Primary then Uranium:_BindTheme(button, "BackgroundColor3", "Accent") end
+            button.MouseButton1Click:Connect(function()
+                if buttonCfg.Callback then Uranium:SafeCallback("Dialog.Button", buttonCfg.Callback, dialog) end
+                dialog:Close(buttonCfg.Title or index)
+            end)
+            table.insert(buttonInstances, button)
+        end
+
+        local function LayoutDialog()
+            local titleText = tostring(title.Text or "")
+            local descriptionText = tostring(description.Text or "")
+            local titleNaturalWidth = MeasureDialogText(titleText, 16, 10000).X
+            local descriptionNaturalWidth = MeasureDialogText(descriptionText, 12, 10000).X
+            local buttonsNeededWidth = (#buttonInstances > 0)
+                and ((widestButtonText + 28) * #buttonInstances + buttonGap * math.max(#buttonInstances - 1, 0) + 36)
+                or 0
+
+            -- Keep short dialogs compact while allowing longer text and button labels to breathe.
+            local panelWidth = math.clamp(math.max(
+                280,
+                titleNaturalWidth + 76,
+                descriptionNaturalWidth + 36,
+                buttonsNeededWidth,
+                hasCustomContent and 360 or 0
+            ), 280, 480)
+
+            local titleWidth = math.max(120, panelWidth - 64)
+            local titleBounds = MeasureDialogText(titleText, 16, titleWidth)
+            local titleHeight = math.max(24, math.ceil(titleBounds.Y) + 2)
+            title.Position = UDim2.fromOffset(18, 16)
+            title.Size = UDim2.new(1, -64, 0, titleHeight)
+
+            local hasDescription = descriptionText ~= ""
+            local descriptionTop = 16 + titleHeight + (hasDescription and 8 or 0)
+            local descriptionHeight = 0
+            if hasDescription then
+                local descriptionBounds = MeasureDialogText(descriptionText, 12, panelWidth - 36)
+                descriptionHeight = math.max(18, math.ceil(descriptionBounds.Y) + 3)
+                description.Visible = true
+            else
+                description.Visible = false
+            end
+            description.Position = UDim2.fromOffset(18, descriptionTop)
+            description.Size = UDim2.new(1, -36, 0, descriptionHeight)
+
+            local bodyBottom = hasDescription and (descriptionTop + descriptionHeight) or (16 + titleHeight)
+            if hasCustomContent then
+                local contentTop = bodyBottom + 12
+                content.Position = UDim2.fromOffset(18, contentTop)
+                content.Size = UDim2.new(1, -36, 0, 66)
+                bodyBottom = contentTop + 66
+            else
+                content.Visible = false
+                content.Size = UDim2.new(1, -36, 0, 0)
+            end
+
+            local buttonTop = bodyBottom + 20
+            local panelHeight = math.ceil(buttonTop + 30 + 16)
+            panel.Size = UDim2.fromOffset(panelWidth, panelHeight)
+            buttonHolder.Position = UDim2.fromOffset(18, buttonTop)
+            buttonHolder.Size = UDim2.new(1, -36, 0, 30)
+
+            local buttonCount = #buttonInstances
+            if buttonCount > 0 then
+                local availableWidth = panelWidth - 36 - buttonGap * math.max(buttonCount - 1, 0)
+                local buttonWidth = math.max(72, availableWidth / buttonCount)
+                for index, button in ipairs(buttonInstances) do
+                    button.Position = UDim2.fromOffset((index - 1) * (buttonWidth + buttonGap), 0)
+                    button.Size = UDim2.fromOffset(buttonWidth, 30)
+                end
+            end
+        end
+
+        function dialog:SetTitle(text)
+            title.Text = tostring(text or "")
+            LayoutDialog()
+        end
+        function dialog:SetDescription(text)
+            description.Text = tostring(text or "")
+            LayoutDialog()
+        end
         function dialog:Close(action)
             if self.Closed then return end
             self.Closed = true
@@ -2919,28 +3053,12 @@ function Uranium:CreateWindow(config)
                 if overlay and overlay.Parent then overlay:Destroy() end
             end)
         end
+
         closeButton.MouseButton1Click:Connect(function() dialog:Close("Close") end)
-        local buttons = cfg.Buttons or {
-            { Title = cfg.ConfirmText or "Confirm", Primary = true, Callback = cfg.OnConfirm },
-            { Title = cfg.CancelText or "Cancel", Callback = cfg.OnCancel },
-        }
-        local gap = 8
-        local width = math.max(72, (324 - gap * math.max(#buttons - 1, 0)) / math.max(#buttons, 1))
-        for index, buttonCfg in ipairs(buttons) do
-            local button = Create("TextButton", {
-                BackgroundColor3 = buttonCfg.Primary and Uranium.Theme.Accent or Uranium.Theme.InputBg,
-                Position = UDim2.new(0, (index - 1) * (width + gap), 0, 0),
-                Size = UDim2.fromOffset(width, 30), Text = buttonCfg.Title or ("Action " .. index),
-                FontFace = Uranium.Fonts.Medium, TextColor3 = buttonCfg.Primary and GetContrastColor(Uranium.Theme.Accent) or Uranium.Theme.TextPrimary,
-                TextSize = 12, ZIndex = 153, Parent = buttonHolder,
-            })
-            AddCorner(button, 7)
-            if buttonCfg.Primary then Uranium:_BindTheme(button, "BackgroundColor3", "Accent") end
-            button.MouseButton1Click:Connect(function()
-                if buttonCfg.Callback then Uranium:SafeCallback("Dialog.Button", buttonCfg.Callback, dialog) end
-                dialog:Close(buttonCfg.Title or index)
-            end)
-        end
+        LayoutDialog()
+        Tween(overlay, 0.16, { BackgroundTransparency = 0.42 })
+        TweenSpring(panelScale, 0.2, { Scale = 1 })
+
         if type(cfg.Content) == "function" then
             Uranium:SafeCallback("Dialog.Content", cfg.Content, content, dialog)
         end
