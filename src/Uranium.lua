@@ -2861,18 +2861,19 @@ function Uranium:CreateWindow(config)
         cfg = cfg or {}
         if self._Unloaded then return nil end
 
-        -- Only one dialog may exist per window. If another is open or still fading
-        -- out, remove it before creating the replacement.
-        self._DialogRequestToken = (self._DialogRequestToken or 0) + 1
-        local requestToken = self._DialogRequestToken
-        local previousDialog = self._ActiveDialog
+        -- A single dialog is allowed across the whole Uranium runtime, not just
+        -- per Window instance. This prevents stacking when scripts create more
+        -- than one Window or call CreateDialog through different window handles.
+        GlobalEnv.__URANIUM_DIALOG_REQUEST_TOKEN = (GlobalEnv.__URANIUM_DIALOG_REQUEST_TOKEN or 0) + 1
+        local requestToken = GlobalEnv.__URANIUM_DIALOG_REQUEST_TOKEN
+        local previousDialog = GlobalEnv.__URANIUM_ACTIVE_DIALOG
         if previousDialog then
             previousDialog:Close("Replaced", true)
         end
         -- OnClose listeners can open another dialog recursively. The latest request wins.
         if self._Unloaded then return nil end
-        if self._DialogRequestToken ~= requestToken then
-            return self._ActiveDialog
+        if GlobalEnv.__URANIUM_DIALOG_REQUEST_TOKEN ~= requestToken then
+            return GlobalEnv.__URANIUM_ACTIVE_DIALOG
         end
 
         local buttons = cfg.Buttons or {
@@ -2956,6 +2957,7 @@ function Uranium:CreateWindow(config)
 
         local dialog = { Closed = false, Frame = panel, Content = content, _Window = self, _Overlay = overlay }
         self._ActiveDialog = dialog
+        GlobalEnv.__URANIUM_ACTIVE_DIALOG = dialog
 
         function dialog:_DestroyOverlay()
             if self._OverlayDestroyed then return end
@@ -2964,6 +2966,9 @@ function Uranium:CreateWindow(config)
             if overlay and overlay.Parent then overlay:Destroy() end
             if self._Window._ActiveDialog == self then
                 self._Window._ActiveDialog = nil
+            end
+            if GlobalEnv.__URANIUM_ACTIVE_DIALOG == self then
+                GlobalEnv.__URANIUM_ACTIVE_DIALOG = nil
             end
         end
 
