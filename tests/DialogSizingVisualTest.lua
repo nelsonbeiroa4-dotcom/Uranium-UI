@@ -83,6 +83,23 @@ Section:AddButton({
 })
 
 Section:AddButton({
+    Title = "Open repeated dialogs",
+    Callback = function()
+        -- Rapid calls should replace the previous dialog immediately.
+        for index = 1, 5 do
+            Window:CreateDialog({
+                Title = "Dialog " .. tostring(index),
+                Description = "Only the final dialog should remain visible. Earlier dialogs must be removed immediately.",
+                Buttons = {
+                    { Title = "Continue", Primary = true },
+                    { Title = "Cancel" },
+                },
+            })
+        end
+    end,
+})
+
+Section:AddButton({
     Title = "Custom content",
     Callback = function()
         ShowDialog({
