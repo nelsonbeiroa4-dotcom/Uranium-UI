@@ -2861,6 +2861,13 @@ function Uranium:CreateWindow(config)
         cfg = cfg or {}
         if self._Unloaded then return nil end
 
+        -- Only one dialog may exist per window. If another is open or still fading
+        -- out, remove it before creating the replacement.
+        local previousDialog = self._ActiveDialog
+        if previousDialog then
+            previousDialog:Close("Replaced", true)
+        end
+
         local buttons = cfg.Buttons or {
             { Title = cfg.ConfirmText or "Confirm", Primary = true, Callback = cfg.OnConfirm },
             { Title = cfg.CancelText or "Cancel", Callback = cfg.OnCancel },
@@ -2940,7 +2947,19 @@ function Uranium:CreateWindow(config)
             Size = UDim2.new(1, -36, 0, 30), ZIndex = 152, Parent = panel,
         })
 
-        local dialog = { Closed = false, Frame = panel, Content = content, _Window = self }
+        local dialog = { Closed = false, Frame = panel, Content = content, _Window = self, _Overlay = overlay }
+        self._ActiveDialog = dialog
+
+        function dialog:_DestroyOverlay()
+            if self._OverlayDestroyed then return end
+            self._OverlayDestroyed = true
+            CancelTweensUnder(overlay)
+            if overlay and overlay.Parent then overlay:Destroy() end
+            if self._Window._ActiveDialog == self then
+                self._Window._ActiveDialog = nil
+            end
+        end
+
         local closeButton = Create("TextButton", {
             BackgroundTransparency = 1, Position = UDim2.new(1, -34, 0, 10),
             Size = UDim2.fromOffset(24, 24), Text = "×", FontFace = Uranium.Fonts.Regular,
@@ -3042,15 +3061,24 @@ function Uranium:CreateWindow(config)
             description.Text = tostring(text or "")
             LayoutDialog()
         end
-        function dialog:Close(action)
-            if self.Closed then return end
+        function dialog:Close(action, immediate)
+            if self.Closed then
+                if immediate then self:_DestroyOverlay() end
+                return
+            end
             self.Closed = true
             if type(cfg.OnClose) == "function" then Uranium:SafeCallback("Dialog.OnClose", cfg.OnClose, action) end
             self._Window:_Emit("DialogClosed", self, action)
+
+            if immediate then
+                self:_DestroyOverlay()
+                return
+            end
+
             Tween(overlay, 0.13, { BackgroundTransparency = 1 })
             TweenSpring(panelScale, 0.13, { Scale = 0.96 })
             task.delay(0.14, function()
-                if overlay and overlay.Parent then overlay:Destroy() end
+                self:_DestroyOverlay()
             end)
         end
 
@@ -3062,7 +3090,9 @@ function Uranium:CreateWindow(config)
         if type(cfg.Content) == "function" then
             Uranium:SafeCallback("Dialog.Content", cfg.Content, content, dialog)
         end
-        self:_Emit("DialogOpened", dialog)
+        if not dialog.Closed then
+            self:_Emit("DialogOpened", dialog)
+        end
         return dialog
     end
 
