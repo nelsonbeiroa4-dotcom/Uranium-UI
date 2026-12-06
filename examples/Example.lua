@@ -471,7 +471,7 @@ local Notes = AdvancedSec:AddTextArea({
     MaxCharacters = 180,
     CharacterCounter = true,
     Flag = "DemoNotes",
-    Tooltip = { Text = "Saved in the current config", Position = "Top", Delay = 0.3 },
+    Tooltip = { Text = "Saved in the current config", FollowCursor = true, Delay = 0.3 },
 })
 
 local Amount = AdvancedSec:AddNumericInput({
