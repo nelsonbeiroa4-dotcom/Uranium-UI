@@ -2863,9 +2863,16 @@ function Uranium:CreateWindow(config)
 
         -- Only one dialog may exist per window. If another is open or still fading
         -- out, remove it before creating the replacement.
+        self._DialogRequestToken = (self._DialogRequestToken or 0) + 1
+        local requestToken = self._DialogRequestToken
         local previousDialog = self._ActiveDialog
         if previousDialog then
             previousDialog:Close("Replaced", true)
+        end
+        -- OnClose listeners can open another dialog recursively. The latest request wins.
+        if self._Unloaded then return nil end
+        if self._DialogRequestToken ~= requestToken then
+            return self._ActiveDialog
         end
 
         local buttons = cfg.Buttons or {
