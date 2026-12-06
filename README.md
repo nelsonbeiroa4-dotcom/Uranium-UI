@@ -198,7 +198,7 @@ dialog:SetDescription("Please confirm this action.")
 ```
 
 `Window:ShowDialog(config)` is an alias for `Window:CreateDialog(config)`. A dialog can receive a `Content` callback: `Content = function(contentFrame, dialog) ... end`.
-Dialog panels automatically adapt their width and height to the title, description, and button labels. Short confirmations stay compact, while longer descriptions wrap and expand the panel without crowding the action buttons. Each window allows only one active dialog; opening another replaces the previous one immediately, so dialogs never stack.
+Dialog panels automatically adapt their width and height to the title, description, and button labels. Short confirmations stay compact, while longer descriptions wrap and expand the panel without crowding the action buttons. Only one active dialog is allowed across the entire Uranium runtime, even when multiple windows are created; opening another replaces the previous one immediately, so dialogs never stack.
 
 
 ## Dependencies between controls
