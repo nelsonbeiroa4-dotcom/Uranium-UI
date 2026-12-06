@@ -100,6 +100,35 @@ Section:AddButton({
 })
 
 Section:AddButton({
+    Title = "Open dialogs from two windows",
+    Callback = function()
+        local secondWindow = Uranium:CreateWindow({
+            Title = "Second Window",
+            Size = UDim2.fromOffset(520, 360),
+            ToggleKey = Enum.KeyCode.RightAlt,
+            Responsive = true,
+            Debug = true,
+        })
+        Window:CreateDialog({
+            Title = "First window dialog",
+            Description = "This dialog must be replaced by the one opened from the second window.",
+            Buttons = {
+                { Title = "Continue", Primary = true },
+                { Title = "Cancel" },
+            },
+        })
+        secondWindow:CreateDialog({
+            Title = "Second window dialog",
+            Description = "Only this dialog should remain. The first window's dialog must be destroyed.",
+            Buttons = {
+                { Title = "Continue", Primary = true },
+                { Title = "Cancel" },
+            },
+        })
+    end,
+})
+
+Section:AddButton({
     Title = "Custom content",
     Callback = function()
         ShowDialog({
