@@ -2829,7 +2829,44 @@ function Uranium:CreateWindow(config)
         _Events = {},
         _PluginNames = {},
         _Commands = {},
+        MainFrame = MainFrame,
+        ScreenGui = ScreenGui,
     }
+
+    function Window:SetSize(size)
+        if self._Unloaded or typeof(size) ~= "UDim2" then return false end
+        MainFrame.Size = size
+        if ClampMainFrameToViewport then ClampMainFrameToViewport(true) end
+        self._Size = size
+        return true
+    end
+
+    function Window:GetSize()
+        return MainFrame.Size
+    end
+
+    function Window:SetPosition(position)
+        if self._Unloaded or typeof(position) ~= "UDim2" then return false end
+        MainFrame.Position = position
+        if ClampMainFrameToViewport then ClampMainFrameToViewport(true) end
+        self._Position = position
+        return true
+    end
+
+    function Window:GetPosition()
+        return MainFrame.Position
+    end
+
+    function Window:SetAlwaysOnTop(enabled)
+        if self._Unloaded then return false end
+        self.AlwaysOnTop = enabled == true
+        ScreenGui.DisplayOrder = self.AlwaysOnTop and 10000 or 100
+        return true
+    end
+
+    function Window:GetAlwaysOnTop()
+        return self.AlwaysOnTop == true
+    end
 
     function Window:_Emit(eventName, ...)
         Uranium:Emit(eventName, ...)
@@ -4629,6 +4666,7 @@ function Uranium:CreateWindow(config)
                 _Items = {},
                 _Order = 10,
             }
+            local AttachNestedBuilders
             table.insert(Tab._Sections, Section)
             function Section:SetVisible(state)
                 self._ManualVisible = state == true
@@ -5358,6 +5396,14 @@ function Uranium:CreateWindow(config)
                 local SliderObj = { Type = "Slider", Value = value, _Connections = CreateConnectionManager() }
                 local sliding = false
 
+                local function FormatSliderValue(current)
+                    if type(cfg.FormatDisplayValue) == "function" then
+                        local ok, formatted = pcall(cfg.FormatDisplayValue, SliderObj, current)
+                        if ok and formatted ~= nil then return tostring(formatted) end
+                    end
+                    return tostring(RoundNumber(current, rounding))
+                end
+
                 function SliderObj:SetValue(v, silent)
                     local num = tonumber(v)
                     if not num then return end
@@ -5366,7 +5412,7 @@ function Uranium:CreateWindow(config)
                     local alpha = (value - min) / math.max(max - min, 0.0001)
                     fill.Size = UDim2.new(alpha, 0, 1, 0)
                     thumb.Position = UDim2.new(alpha, -6, 0.5, -6)
-                    valLbl.Text = tostring(value) .. suffix
+                    valLbl.Text = FormatSliderValue(value) .. suffix
                     if not silent and callback then
                         task.spawn(function() Uranium:SafeCallback("Control", callback, value) end)
                     end
@@ -5375,6 +5421,30 @@ function Uranium:CreateWindow(config)
                 function SliderObj:GetValue()
                     return value
                 end
+
+                function SliderObj:SetMin(nextMin)
+                    local number = tonumber(nextMin)
+                    if not number or number >= max then return false end
+                    min = number
+                    self:SetValue(value, true)
+                    return true
+                end
+
+                function SliderObj:SetMax(nextMax)
+                    local number = tonumber(nextMax)
+                    if not number or number <= min then return false end
+                    max = number
+                    self:SetValue(value, true)
+                    return true
+                end
+
+                function SliderObj:SetSuffix(nextSuffix)
+                    suffix = tostring(nextSuffix or "")
+                    valLbl.Text = FormatSliderValue(value) .. suffix
+                    return true
+                end
+
+                valLbl.Text = FormatSliderValue(value) .. suffix
 
                 local function UpdateFromInput(inputPosX)
                     local rel = math.clamp((inputPosX - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
@@ -5417,6 +5487,22 @@ function Uranium:CreateWindow(config)
                 local multi = cfg.Multi == true
                 local callback = cfg.Callback
                 local opened = false
+                local disabledValues = {}
+                for key, entry in pairs(cfg.DisabledValues or {}) do
+                    if type(key) == "number" then
+                        disabledValues[entry] = true
+                    elseif entry == true then
+                        disabledValues[key] = true
+                    end
+                end
+
+                local function FormatDropdownValue(value)
+                    if type(cfg.FormatDisplayValue) == "function" then
+                        local ok, formatted = pcall(cfg.FormatDisplayValue, value)
+                        if ok and formatted ~= nil then return tostring(formatted) end
+                    end
+                    return tostring(value)
+                end
 
                 local selected = multi and {} or cfg.Default
                 if multi and type(cfg.Default) == "table" then
@@ -5518,12 +5604,12 @@ function Uranium:CreateWindow(config)
                         local list = {}
                         for _, opt in ipairs(values) do
                             if selected[opt] then
-                                table.insert(list, tostring(opt))
+                                table.insert(list, FormatDropdownValue(opt))
                             end
                         end
                         selLbl.Text = (#list > 0) and table.concat(list, ", ") or "None"
                     else
-                        selLbl.Text = selected ~= nil and tostring(selected) or "Select..."
+                        selLbl.Text = selected ~= nil and FormatDropdownValue(selected) or "Select..."
                     end
                 end
 
@@ -5534,11 +5620,15 @@ function Uranium:CreateWindow(config)
 
                     for _, opt in ipairs(values) do
                         local isSel = multi and (selected[opt] == true) or (selected == opt)
+                        local isDisabled = disabledValues[opt] == true
                         local optBtn = Create("TextButton", {
                             BackgroundColor3 = isSel and Uranium.Theme.AccentDark or Uranium.Theme.InputBg,
+                            BackgroundTransparency = isDisabled and 0.45 or 0,
                             Size = UDim2.new(1, 0, 0, 30),
                             Text = "",
-                            AutoButtonColor = false,
+                            AutoButtonColor = not isDisabled,
+                            Active = not isDisabled,
+                            Selectable = not isDisabled,
                             ZIndex = 10,
                             Parent = tray,
                         })
@@ -5549,8 +5639,8 @@ function Uranium:CreateWindow(config)
                             Position = UDim2.fromOffset(10, 0),
                             Size = UDim2.new(1, -34, 1, 0),
                             FontFace = isSel and Uranium.Fonts.Bold or Uranium.Fonts.Regular,
-                            Text = tostring(opt),
-                            TextColor3 = isSel and Uranium.Theme.Accent or Uranium.Theme.TextSecondary,
+                            Text = FormatDropdownValue(opt),
+                            TextColor3 = isDisabled and Uranium.Theme.TextMuted or (isSel and Uranium.Theme.Accent or Uranium.Theme.TextSecondary),
                             TextSize = 12,
                             TextXAlignment = Enum.TextXAlignment.Left,
                             TextTruncate = Enum.TextTruncate.AtEnd,
@@ -5569,6 +5659,7 @@ function Uranium:CreateWindow(config)
                         checkImg.Visible = isSel
 
                         optBtn.MouseButton1Click:Connect(function()
+                            if isDisabled then return end
                             if multi then
                                 local previous = table.clone(selected)
                                 selected[opt] = not selected[opt]
@@ -5603,6 +5694,46 @@ function Uranium:CreateWindow(config)
                     values = newValues or {}
                     UpdateDisplay()
                     RebuildOptions()
+                end
+
+                function DropdownObj:AddValues(newValues)
+                    for _, entry in ipairs(newValues or {}) do table.insert(values, entry) end
+                    UpdateDisplay()
+                    RebuildOptions()
+                    return true
+                end
+
+                function DropdownObj:SetDisabledValues(nextValues)
+                    table.clear(disabledValues)
+                    for key, entry in pairs(nextValues or {}) do
+                        if type(key) == "number" then
+                            disabledValues[entry] = true
+                        elseif entry == true then
+                            disabledValues[key] = true
+                        end
+                    end
+                    RebuildOptions()
+                    return true
+                end
+
+                function DropdownObj:AddDisabledValues(nextValues)
+                    for key, entry in pairs(nextValues or {}) do
+                        if type(key) == "number" then
+                            disabledValues[entry] = true
+                        elseif entry == true then
+                            disabledValues[key] = true
+                        end
+                    end
+                    RebuildOptions()
+                    return true
+                end
+
+                function DropdownObj:GetActiveValues()
+                    local active = {}
+                    for _, entry in ipairs(values) do
+                        if not disabledValues[entry] then table.insert(active, entry) end
+                    end
+                    return active
                 end
 
                 function DropdownObj:SetValue(val, silent)
@@ -6663,9 +6794,12 @@ function Uranium:CreateWindow(config)
                 local placeholder = cfg.Placeholder or "Type here..."
                 local numeric = cfg.Numeric == true
                 local finished = cfg.Finished == true
-                local value = cfg.Default or ""
+                local value = tostring(cfg.Default or "")
                 local callback = cfg.Callback
+                local maxLength = tonumber(cfg.MaxLength or cfg.MaxCharacters)
+                if maxLength then maxLength = math.max(0, math.floor(maxLength)) end
                 local validationRules = table.clone(cfg.Validation or {})
+                if cfg.AllowEmpty == false then validationRules.Required = true end
                 if numeric then
                     validationRules.Numeric = true
                     if validationRules.Min == nil then validationRules.Min = cfg.Min end
@@ -6723,7 +6857,7 @@ function Uranium:CreateWindow(config)
                     TextColor3 = Uranium.Theme.TextPrimary,
                     TextSize = 12,
                     TextXAlignment = Enum.TextXAlignment.Left,
-                    ClearTextOnFocus = false,
+                    ClearTextOnFocus = cfg.ClearTextOnFocus == true,
                     ZIndex = 10,
                     Parent = field,
                 })
@@ -6732,8 +6866,19 @@ function Uranium:CreateWindow(config)
                 local InputObj = { Type = "Input", Value = value }
                 local programmaticInputUpdate = false
 
+                local function LimitInputText(text)
+                    text = tostring(text or "")
+                    if not maxLength then return text end
+                    if utf8 and utf8.offset then
+                        local bytePosition = utf8.offset(text, maxLength + 1)
+                        if bytePosition then return string.sub(text, 1, bytePosition - 1) end
+                        return text
+                    end
+                    return string.sub(text, 1, maxLength)
+                end
+
                 function InputObj:SetValue(v, silent)
-                    value = tostring(v or "")
+                    value = LimitInputText(v or "")
                     InputObj.Value = value
                     programmaticInputUpdate = true
                     box.Text = value
@@ -6748,6 +6893,13 @@ function Uranium:CreateWindow(config)
                 end
                 function InputObj:Validate()
                     local ok, message = Uranium.Validation.Validate(value, validationRules)
+                    if ok and type(cfg.VerifyValue) == "function" then
+                        local verifyOk, accepted, reason = pcall(cfg.VerifyValue, value)
+                        ok = verifyOk and accepted ~= false
+                        if not ok then
+                            message = tostring(reason or (verifyOk and "Value was rejected" or accepted))
+                        end
+                    end
                     self.ValidationMessage = ok and nil or message
                     fieldStroke.Color = ok and Uranium.Theme.ElementStroke or Uranium.Theme.Negative
                     if not ok and cfg.OnValidationFailed then
@@ -6762,7 +6914,7 @@ function Uranium:CreateWindow(config)
 
                 box.FocusLost:Connect(function(enterPressed)
                     Tween(fieldStroke, 0.14, { Color = Uranium.Theme.ElementStroke })
-                    local txt = box.Text
+                    local txt = LimitInputText(box.Text)
                     if numeric then
                         txt = txt:gsub("[^%d%.%-]", "")
                         box.Text = txt
@@ -6780,7 +6932,12 @@ function Uranium:CreateWindow(config)
                 if not finished then
                     box:GetPropertyChangedSignal("Text"):Connect(function()
                         if programmaticInputUpdate then return end
-                        local txt = box.Text
+                        local txt = LimitInputText(box.Text)
+                        if txt ~= box.Text then
+                            programmaticInputUpdate = true
+                            box.Text = txt
+                            programmaticInputUpdate = false
+                        end
                         if numeric then
                             local clean = txt:gsub("[^%d%.%-]", "")
                             if clean ~= txt then
@@ -7135,7 +7292,9 @@ function Uranium:CreateWindow(config)
                 end
                 header.MouseButton1Click:Connect(function() obj:SetExpanded(not expanded) end)
                 obj:SetExpanded(expanded)
-                RegisterItem(wrap, title, obj, { Title = title, _TitleLabel = label, Tooltip = cfg.Tooltip, Dependency = cfg.Dependency, DependencyOptions = cfg.DependencyOptions, ContextMenu = cfg.ContextMenu })
+                local registered = RegisterItem(wrap, title, obj, { Title = title, _TitleLabel = label, Tooltip = cfg.Tooltip, Dependency = cfg.Dependency, DependencyOptions = cfg.DependencyOptions, ContextMenu = cfg.ContextMenu })
+                obj._RegisteredItem = registered
+                if AttachNestedBuilders then AttachNestedBuilders(obj, content, obj) end
                 return obj
             end
 
@@ -7368,6 +7527,8 @@ function Uranium:CreateWindow(config)
                     baseDestroy(self)
                 end
                 group._RegisteredItem = registered
+                group._ManagesChildren = true
+                if AttachNestedBuilders then AttachNestedBuilders(group, content, group) end
                 return group
             end
 
@@ -7414,6 +7575,10 @@ function Uranium:CreateWindow(config)
                         group._ActiveTab = self
                     end
                     proxy.Button, proxy.Pane = button, pane
+                    proxy._RegisteredItem = group._RegisteredItem
+                    proxy._ParentContainer = group
+                    proxy._ManagesChildren = true
+                    if AttachNestedBuilders then AttachNestedBuilders(proxy, pane, group) end
                     button.MouseButton1Click:Connect(function() proxy:Select() end)
                     table.insert(self._Tabs, proxy)
                     local tabCount = #self._Tabs
@@ -8846,6 +9011,594 @@ function Uranium:CreateWindow(config)
                 div.LayoutOrder = Section._Order
                 task.defer(SyncColumnsHeight)
                 return div
+            end
+
+
+            -- ====================================================================
+            -- COMPOSITION / BUILDING BLOCKS
+            -- All builders are opt-in. A new Window contains no prebuilt controls.
+            -- ====================================================================
+
+            function Section:AddCheckbox(cfg)
+                -- Alias retains Toggle type and existing SaveManager compatibility.
+                return self:AddToggle(cfg or {})
+            end
+
+            AttachNestedBuilders = function(containerObject, contentFrame, searchOwner)
+                if type(containerObject) ~= "table" or not contentFrame then return containerObject end
+                if containerObject._NestedBuildersAttached then return containerObject end
+
+                containerObject._NestedBuildersAttached = true
+                containerObject._Children = containerObject._Children or {}
+                containerObject._SearchOwner = searchOwner or containerObject
+
+                local function appendSearch(text)
+                    text = string.lower(tostring(text or ""))
+                    if text == "" then return end
+                    local owner = containerObject._SearchOwner or containerObject
+                    if owner._AppendSearch then
+                        owner:_AppendSearch(text)
+                    elseif owner._RegisteredItem then
+                        owner._RegisteredItem.SearchText = (owner._RegisteredItem.SearchText or "") .. " " .. text
+                    end
+                    local parent = containerObject._ParentContainer
+                    if parent and parent ~= owner and parent._AppendSearch then
+                        parent:_AppendSearch(text)
+                    end
+                end
+
+                if not containerObject._AppendSearch then
+                    function containerObject:_AppendSearch(text)
+                        appendSearch(text)
+                    end
+                end
+
+                local function searchTextFor(methodName, args)
+                    if methodName == "AddLabel" then return tostring(args[1] or "") end
+                    if methodName == "AddCustom" then
+                        local config = type(args[2]) == "table" and args[2] or {}
+                        return tostring(args[1] or "") .. " " .. tostring(config.Title or "")
+                    end
+                    local config = type(args[1]) == "table" and args[1] or {}
+                    return table.concat({
+                        tostring(config.Title or ""),
+                        tostring(config.Description or ""),
+                        tostring(config.Subtitle or ""),
+                        tostring(config.Placeholder or ""),
+                    }, " ")
+                end
+
+                local function destroyChild(child)
+                    if typeof(child) == "Instance" then
+                        if child.Parent then child:Destroy() end
+                    elseif type(child) == "table" and type(child.Destroy) == "function" then
+                        pcall(function() child:Destroy() end)
+                    end
+                end
+
+                local function resizeHorizontalChildren()
+                    if containerObject._Layout ~= "Horizontal" then return end
+                    local frames = {}
+                    for _, child in ipairs(containerObject._Children) do
+                        local frame = typeof(child) == "Instance" and child
+                            or (type(child) == "table" and (child._Frame or child.Frame or child._ContainerFrame))
+                        if frame and frame.Parent == contentFrame then table.insert(frames, frame) end
+                    end
+                    local count = #frames
+                    if count == 0 then return end
+                    local gap = containerObject._Gap or 8
+                    for _, frame in ipairs(frames) do
+                        local oldSize = frame.Size
+                        frame.Size = UDim2.new(1 / count, -(gap * (count - 1) / count), oldSize.Y.Scale, oldSize.Y.Offset)
+                    end
+                end
+
+                -- Reuse the public Section API so nested controls have the same
+                -- flags, callbacks, dependencies, lifecycle, search and theme support.
+                for methodName, method in pairs(Section) do
+                    if type(method) == "function"
+                        and string.sub(methodName, 1, 3) == "Add"
+                        and containerObject[methodName] == nil then
+                        local capturedName = methodName
+                        local capturedMethod = method
+                        containerObject[capturedName] = function(self, ...)
+                            if self._Destroyed then return nil end
+                            local args = table.pack(...)
+                            local previousBody = body
+                            body = contentFrame
+                            local ok, result = pcall(capturedMethod, Section, table.unpack(args, 1, args.n))
+                            body = previousBody
+                            if not ok then error(result, 2) end
+                            if result ~= nil then
+                                table.insert(self._Children, result)
+                                if type(result) == "table" and result ~= self then
+                                    result._ParentContainer = self
+                                end
+                                appendSearch(searchTextFor(capturedName, args))
+                                resizeHorizontalChildren()
+                            end
+                            return result
+                        end
+                    end
+                end
+
+                -- Groupbox and Tabbox own a shared child collection already.
+                -- Other containers wrap their generic Destroy with child cleanup.
+                if not containerObject._ManagesChildren then
+                    local previousDestroy = containerObject.Destroy
+                    function containerObject:Destroy()
+                        if self._Destroyed then return end
+                        for index = #self._Children, 1, -1 do
+                            destroyChild(self._Children[index])
+                        end
+                        table.clear(self._Children)
+                        if previousDestroy then
+                            previousDestroy(self)
+                        elseif self._Frame and self._Frame.Parent then
+                            self._Frame:Destroy()
+                        end
+                    end
+                end
+                return containerObject
+            end
+
+            function Section:AddContainer(cfg)
+                cfg = cfg or {}
+                local layoutMode = string.lower(tostring(cfg.Layout or "Vertical"))
+                if layoutMode ~= "vertical" and layoutMode ~= "horizontal" and layoutMode ~= "grid" then
+                    layoutMode = "vertical"
+                end
+                local columns = math.clamp(math.floor(tonumber(cfg.Columns) or 2), 1, 6)
+                local gap = math.clamp(tonumber(cfg.Gap) or 8, 0, 32)
+                local padding = math.clamp(tonumber(cfg.Padding) or 0, 0, 32)
+                local isCard = cfg.Style == "Card" or cfg.Card == true
+                local title = tostring(cfg.Title or "")
+                local description = tostring(cfg.Description or "")
+                local frame = Create("Frame", {
+                    Name = "Container_" .. (title ~= "" and title or layoutMode),
+                    BackgroundColor3 = isCard and Uranium.Theme.CardBg or Uranium.Theme.ElementBg,
+                    BackgroundTransparency = isCard and 0.08 or 1,
+                    BorderSizePixel = 0,
+                    Size = UDim2.new(1, 0, 0, 0),
+                    AutomaticSize = Enum.AutomaticSize.Y,
+                    ClipsDescendants = false,
+                    ZIndex = 8,
+                    Parent = body,
+                })
+                if isCard then
+                    AddCorner(frame, tonumber(cfg.CornerRadius) or 10)
+                    local stroke = AddStroke(frame, Uranium.Theme.CardStroke, 1, 0.35)
+                    Uranium:_BindTheme(frame, "BackgroundColor3", "CardBg")
+                    Uranium:_BindTheme(stroke, "Color", "CardStroke")
+                end
+
+                local headerHeight = (title ~= "" or description ~= "" or cfg.Icon) and (description ~= "" and 42 or 24) or 0
+                local titleLabel, descriptionLabel
+                if headerHeight > 0 then
+                    local header = Create("Frame", {
+                        BackgroundTransparency = 1,
+                        Position = UDim2.fromOffset(padding + 10, padding + 6),
+                        Size = UDim2.new(1, -(padding + 20), 0, headerHeight),
+                        ZIndex = 9,
+                        Parent = frame,
+                    })
+                    local titleX = 0
+                    if cfg.Icon then
+                        local icon = Create("ImageLabel", {
+                            BackgroundTransparency = 1,
+                            Position = UDim2.fromOffset(0, description ~= "" and 4 or 4),
+                            Size = UDim2.fromOffset(16, 16),
+                            ZIndex = 10,
+                            Parent = header,
+                        })
+                        ApplyIcon(icon, cfg.Icon, Uranium.Theme.Accent)
+                        Uranium:_BindTheme(icon, "ImageColor3", "Accent")
+                        titleX = 24
+                    end
+                    if title ~= "" then
+                        titleLabel = Create("TextLabel", {
+                            BackgroundTransparency = 1,
+                            Position = UDim2.fromOffset(titleX, 0),
+                            Size = UDim2.new(1, -titleX, 0, 18),
+                            FontFace = Uranium.Fonts.Bold,
+                            Text = title,
+                            TextColor3 = Uranium.Theme.TextPrimary,
+                            TextSize = 12,
+                            TextXAlignment = Enum.TextXAlignment.Left,
+                            TextTruncate = Enum.TextTruncate.AtEnd,
+                            ZIndex = 10,
+                            Parent = header,
+                        })
+                        Uranium:_BindTheme(titleLabel, "TextColor3", "TextPrimary")
+                    end
+                    if description ~= "" then
+                        descriptionLabel = Create("TextLabel", {
+                            BackgroundTransparency = 1,
+                            Position = UDim2.fromOffset(titleX, 19),
+                            Size = UDim2.new(1, -titleX, 0, 16),
+                            FontFace = Uranium.Fonts.Regular,
+                            Text = description,
+                            TextColor3 = Uranium.Theme.TextMuted,
+                            TextSize = 10,
+                            TextXAlignment = Enum.TextXAlignment.Left,
+                            TextTruncate = Enum.TextTruncate.AtEnd,
+                            ZIndex = 10,
+                            Parent = header,
+                        })
+                        Uranium:_BindTheme(descriptionLabel, "TextColor3", "TextMuted")
+                    end
+                end
+
+                local contentTop = headerHeight > 0 and (padding + headerHeight + 10) or padding
+                local content = Create("Frame", {
+                    Name = "Content",
+                    BackgroundTransparency = 1,
+                    Position = UDim2.fromOffset(padding + 10, contentTop),
+                    Size = UDim2.new(1, -(padding + 20), 0, 0),
+                    AutomaticSize = layoutMode == "grid" and Enum.AutomaticSize.None or Enum.AutomaticSize.Y,
+                    ZIndex = 9,
+                    Parent = frame,
+                }, {
+                    Create("UIPadding", { PaddingBottom = UDim.new(0, padding + 8) }),
+                })
+
+                local layoutObject
+                if layoutMode == "grid" then
+                    layoutObject = Create("UIGridLayout", {
+                        FillDirection = Enum.FillDirection.Horizontal,
+                        FillDirectionMaxCells = columns,
+                        SortOrder = Enum.SortOrder.LayoutOrder,
+                        CellPadding = UDim2.fromOffset(gap, gap),
+                        CellSize = UDim2.new(1 / columns, -(gap * (columns - 1) / columns), 0, math.max(36, tonumber(cfg.CellHeight) or 56)),
+                        Parent = content,
+                    })
+                    layoutObject:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+                        if content.Parent then
+                            content.Size = UDim2.new(1, 0, 0, layoutObject.AbsoluteContentSize.Y + padding + 8)
+                            task.defer(SyncColumnsHeight)
+                        end
+                    end)
+                else
+                    layoutObject = Create("UIListLayout", {
+                        FillDirection = layoutMode == "horizontal" and Enum.FillDirection.Horizontal or Enum.FillDirection.Vertical,
+                        HorizontalAlignment = Enum.HorizontalAlignment.Left,
+                        VerticalAlignment = Enum.VerticalAlignment.Top,
+                        Padding = UDim.new(0, gap),
+                        SortOrder = Enum.SortOrder.LayoutOrder,
+                    })
+                    layoutObject.Parent = content
+                end
+
+                local object = {
+                    Type = "Container",
+                    Layout = layoutMode == "horizontal" and "Horizontal" or (layoutMode == "grid" and "Grid" or "Vertical"),
+                    Columns = columns,
+                    _Layout = layoutMode == "horizontal" and "Horizontal" or (layoutMode == "grid" and "Grid" or "Vertical"),
+                    _Gap = gap,
+                    _Frame = frame,
+                    _Content = content,
+                    _Children = {},
+                    _Section = Section,
+                    _Window = Window,
+                    _TitleLabel = titleLabel,
+                    _DescriptionLabel = descriptionLabel,
+                }
+
+                function object:SetColumns(nextColumns)
+                    columns = math.clamp(math.floor(tonumber(nextColumns) or 2), 1, 6)
+                    object.Columns = columns
+                    if layoutMode == "grid" and layoutObject then
+                        layoutObject.FillDirectionMaxCells = columns
+                        layoutObject.CellSize = UDim2.new(1 / columns, -(gap * (columns - 1) / columns), 0, math.max(36, tonumber(cfg.CellHeight) or 56))
+                    end
+                    return columns
+                end
+
+                function object:SetSpacing(nextGap)
+                    gap = math.clamp(tonumber(nextGap) or 8, 0, 32)
+                    object._Gap = gap
+                    if layoutMode == "grid" and layoutObject then
+                        layoutObject.CellPadding = UDim2.fromOffset(gap, gap)
+                        object:SetColumns(columns)
+                    elseif layoutObject then
+                        layoutObject.Padding = UDim.new(0, gap)
+                    end
+                    return gap
+                end
+
+                local registered = RegisterItem(frame, title .. " " .. description, object, {
+                    Title = title,
+                    Description = description,
+                    _TitleLabel = titleLabel,
+                    _DescriptionLabel = descriptionLabel,
+                    Tooltip = cfg.Tooltip,
+                    Dependency = cfg.Dependency,
+                    DependencyOptions = cfg.DependencyOptions,
+                    ContextMenu = cfg.ContextMenu,
+                })
+                object._RegisteredItem = registered
+                if AttachNestedBuilders then AttachNestedBuilders(object, content, object) end
+                return object
+            end
+
+            function Section:AddCard(cfg)
+                cfg = table.clone(cfg or {})
+                cfg.Style = "Card"
+                cfg.Layout = cfg.Layout or "Vertical"
+                return self:AddContainer(cfg)
+            end
+
+            function Section:AddRow(cfg)
+                cfg = table.clone(cfg or {})
+                cfg.Layout = "Horizontal"
+                return self:AddContainer(cfg)
+            end
+
+            function Section:AddGrid(cfg)
+                cfg = table.clone(cfg or {})
+                cfg.Layout = "Grid"
+                return self:AddContainer(cfg)
+            end
+
+            function Section:AddStack(cfg)
+                cfg = table.clone(cfg or {})
+                cfg.Layout = "Vertical"
+                return self:AddContainer(cfg)
+            end
+
+            function Section:AddDependencyBox(cfg)
+                cfg = table.clone(cfg or {})
+                cfg.Style = cfg.Style or "Card"
+                return self:AddContainer(cfg)
+            end
+
+            function Section:AddDependencyGroupbox(cfg)
+                cfg = table.clone(cfg or {})
+                cfg.Style = cfg.Style or "Card"
+                return self:AddContainer(cfg)
+            end
+
+            function Section:AddBadge(cfg)
+                cfg = cfg or {}
+                local text = tostring(cfg.Text or cfg.Title or "Badge")
+                local variants = {
+                    Accent = Uranium.Theme.AccentDark,
+                    Success = Uranium.Theme.Positive or Color3.fromRGB(34, 96, 65),
+                    Warning = Uranium.Theme.Warning or Color3.fromRGB(120, 84, 28),
+                    Danger = Uranium.Theme.Negative or Color3.fromRGB(115, 42, 42),
+                    Neutral = Uranium.Theme.ElementBg,
+                }
+                local color = typeof(cfg.Color) == "Color3" and cfg.Color or variants[cfg.Variant or "Neutral"] or variants.Neutral
+                local frame = Create("Frame", {
+                    Name = "Badge_" .. text,
+                    BackgroundColor3 = color,
+                    Size = UDim2.new(0, 0, 0, 24),
+                    AutomaticSize = Enum.AutomaticSize.X,
+                    ZIndex = 8,
+                    Parent = body,
+                }, {
+                    Create("UIPadding", { PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 9) }),
+                })
+                AddCorner(frame, 7)
+                local label = Create("TextLabel", {
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(0, 0, 1, 0),
+                    AutomaticSize = Enum.AutomaticSize.X,
+                    FontFace = Uranium.Fonts.Bold,
+                    Text = text,
+                    TextColor3 = Color3.fromRGB(236, 240, 236),
+                    TextSize = 10,
+                    ZIndex = 9,
+                    Parent = frame,
+                })
+                local object = { Type = "Badge", Value = text, Variant = cfg.Variant or "Neutral" }
+                function object:SetText(nextText)
+                    text = tostring(nextText or "")
+                    object.Value = text
+                    label.Text = text
+                end
+                function object:GetText() return text end
+                function object:SetColor(nextColor)
+                    if typeof(nextColor) ~= "Color3" then return false end
+                    color = nextColor
+                    frame.BackgroundColor3 = color
+                    return true
+                end
+                RegisterItem(frame, text, object, {
+                    Title = text, _TitleLabel = label, Tooltip = cfg.Tooltip,
+                    Dependency = cfg.Dependency, DependencyOptions = cfg.DependencyOptions,
+                    ContextMenu = cfg.ContextMenu,
+                })
+                return object
+            end
+
+            function Section:AddEmptyState(cfg)
+                cfg = cfg or {}
+                local title = tostring(cfg.Title or "Nothing here yet")
+                local description = tostring(cfg.Description or "There is no content to display.")
+                local frame = Create("Frame", {
+                    Name = "EmptyState",
+                    BackgroundColor3 = Uranium.Theme.ElementBg,
+                    BackgroundTransparency = 0.72,
+                    Size = UDim2.new(1, 0, 0, 132),
+                    ZIndex = 8,
+                    Parent = body,
+                })
+                AddCorner(frame, 10)
+                local stroke = AddStroke(frame, Uranium.Theme.ElementStroke, 1, 0.65)
+                Uranium:_BindTheme(frame, "BackgroundColor3", "ElementBg")
+                Uranium:_BindTheme(stroke, "Color", "ElementStroke")
+                local icon = Create("ImageLabel", {
+                    BackgroundTransparency = 1,
+                    Position = UDim2.new(0.5, -9, 0, 14),
+                    Size = UDim2.fromOffset(18, 18),
+                    ZIndex = 9,
+                    Parent = frame,
+                })
+                ApplyIcon(icon, cfg.Icon or "inbox", Uranium.Theme.TextMuted)
+                Uranium:_BindTheme(icon, "ImageColor3", "TextMuted")
+                local titleLabel = Create("TextLabel", {
+                    BackgroundTransparency = 1,
+                    Position = UDim2.fromOffset(10, 39),
+                    Size = UDim2.new(1, -20, 0, 19),
+                    FontFace = Uranium.Fonts.Bold,
+                    Text = title,
+                    TextColor3 = Uranium.Theme.TextPrimary,
+                    TextSize = 12,
+                    TextXAlignment = Enum.TextXAlignment.Center,
+                    ZIndex = 9,
+                    Parent = frame,
+                })
+                Uranium:_BindTheme(titleLabel, "TextColor3", "TextPrimary")
+                local descriptionLabel = Create("TextLabel", {
+                    BackgroundTransparency = 1,
+                    Position = UDim2.fromOffset(14, 59),
+                    Size = UDim2.new(1, -28, 0, 28),
+                    FontFace = Uranium.Fonts.Regular,
+                    Text = description,
+                    TextColor3 = Uranium.Theme.TextMuted,
+                    TextSize = 10,
+                    TextWrapped = true,
+                    TextXAlignment = Enum.TextXAlignment.Center,
+                    ZIndex = 9,
+                    Parent = frame,
+                })
+                Uranium:_BindTheme(descriptionLabel, "TextColor3", "TextMuted")
+                local object = { Type = "EmptyState", Value = false }
+                function object:SetTitle(value) titleLabel.Text = tostring(value or "") end
+                function object:SetDescription(value) descriptionLabel.Text = tostring(value or "") end
+                function object:SetIcon(value) ApplyIcon(icon, value, Uranium.Theme.TextMuted) end
+                RegisterItem(frame, title .. " " .. description, object, {
+                    Title = title, Description = description,
+                    _TitleLabel = titleLabel, _DescriptionLabel = descriptionLabel,
+                    Tooltip = cfg.Tooltip, Dependency = cfg.Dependency,
+                    DependencyOptions = cfg.DependencyOptions,
+                })
+                return object
+            end
+
+            function Section:AddKeyBox(cfg)
+                cfg = cfg or {}
+                local title = tostring(cfg.Title or "Key")
+                local value = tostring(cfg.Default or "")
+                local callback = cfg.Callback
+                local maxLength = tonumber(cfg.MaxLength)
+                if maxLength then maxLength = math.max(0, math.floor(maxLength)) end
+                local frame = Create("Frame", {
+                    Name = "KeyBox_" .. title,
+                    BackgroundColor3 = Uranium.Theme.ElementBg,
+                    BackgroundTransparency = 0.55,
+                    Size = UDim2.new(1, 0, 0, 40),
+                    ZIndex = 8, Parent = body,
+                })
+                AddCorner(frame, 9)
+                local stroke = AddStroke(frame, Uranium.Theme.ElementStroke, 1, 0.55)
+                Uranium:_BindTheme(frame, "BackgroundColor3", "ElementBg")
+                Uranium:_BindTheme(stroke, "Color", "ElementStroke")
+                local titleLabel = Create("TextLabel", {
+                    BackgroundTransparency = 1,
+                    Position = UDim2.fromOffset(12, 0),
+                    Size = UDim2.new(0.36, -12, 1, 0),
+                    FontFace = Uranium.Fonts.Medium,
+                    Text = title,
+                    TextColor3 = Uranium.Theme.TextPrimary,
+                    TextSize = 12,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    ZIndex = 9, Parent = frame,
+                })
+                Uranium:_BindTheme(titleLabel, "TextColor3", "TextPrimary")
+                local field = Create("Frame", {
+                    BackgroundColor3 = Uranium.Theme.InputBg,
+                    Position = UDim2.new(0.36, 0, 0.5, -13),
+                    Size = UDim2.new(0.64, -84, 0, 26),
+                    ZIndex = 9, Parent = frame,
+                })
+                AddCorner(field, 7)
+                Uranium:_BindTheme(field, "BackgroundColor3", "InputBg")
+                local input = Create("TextBox", {
+                    BackgroundTransparency = 1,
+                    Position = UDim2.fromOffset(8, 0),
+                    Size = UDim2.new(1, -16, 1, 0),
+                    FontFace = Uranium.Fonts.Regular,
+                    Text = value,
+                    PlaceholderText = cfg.Placeholder or "Enter key...",
+                    PlaceholderColor3 = Uranium.Theme.TextMuted,
+                    TextColor3 = Uranium.Theme.TextPrimary,
+                    TextSize = 11,
+                    ClearTextOnFocus = cfg.ClearTextOnFocus == true,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    ZIndex = 10, Parent = field,
+                })
+                Uranium:_BindTheme(input, "TextColor3", "TextPrimary")
+                local submit = Create("TextButton", {
+                    BackgroundColor3 = Uranium.Theme.AccentDark,
+                    Position = UDim2.new(1, -72, 0.5, -12),
+                    Size = UDim2.fromOffset(60, 24),
+                    Text = tostring(cfg.SubmitText or "Submit"),
+                    FontFace = Uranium.Fonts.Bold,
+                    TextColor3 = Uranium.Theme.Accent,
+                    TextSize = 10,
+                    AutoButtonColor = false,
+                    ZIndex = 9, Parent = frame,
+                })
+                AddCorner(submit, 7)
+                Uranium:_BindTheme(submit, "BackgroundColor3", "AccentDark")
+                Uranium:_BindTheme(submit, "TextColor3", "Accent")
+                local object = { Type = "Input", Value = value }
+                local updating = false
+                local function limit(text)
+                    text = tostring(text or "")
+                    if maxLength and #text > maxLength then return string.sub(text, 1, maxLength) end
+                    return text
+                end
+                local function setValue(nextValue, silent)
+                    local previous = value
+                    value = limit(nextValue)
+                    object.Value = value
+                    updating = true
+                    input.Text = value
+                    updating = false
+                    if not silent and not ValuesEqual(previous, value) then object:NotifyChanged(value, previous) end
+                end
+                function object:SetValue(nextValue, silent) setValue(nextValue, silent) end
+                function object:GetValue() return value end
+                function object:Submit()
+                    local valid, message = Uranium.Validation.Validate(value, cfg.Validation or {})
+                    if valid and type(cfg.VerifyValue) == "function" then
+                        local ok, accepted, reason = pcall(cfg.VerifyValue, value)
+                        valid = ok and accepted ~= false
+                        if not valid then message = tostring(reason or (ok and "Value was rejected" or accepted)) end
+                    end
+                    if not valid then
+                        if type(cfg.OnValidationFailed) == "function" then
+                            Uranium:SafeCallback("KeyBox.Validation:" .. title, cfg.OnValidationFailed, value, message)
+                        end
+                        return false, message
+                    end
+                    if callback then Uranium:SafeCallback("KeyBox:" .. title, callback, value) end
+                    if cfg.ClearOnSubmit == true then setValue("", true) end
+                    return true
+                end
+                input:GetPropertyChangedSignal("Text"):Connect(function()
+                    if updating then return end
+                    local nextValue = limit(input.Text)
+                    if nextValue ~= input.Text then
+                        updating = true
+                        input.Text = nextValue
+                        updating = false
+                    end
+                    local previous = value
+                    value = nextValue
+                    object.Value = value
+                    if not ValuesEqual(previous, value) then object:NotifyChanged(value, previous) end
+                end)
+                submit.MouseButton1Click:Connect(function() object:Submit() end)
+                RegisterItem(frame, title .. " " .. tostring(cfg.Placeholder or ""), object, {
+                    Flag = cfg.Flag, Title = title, _TitleLabel = titleLabel,
+                    Tooltip = cfg.Tooltip, Dependency = cfg.Dependency,
+                    DependencyOptions = cfg.DependencyOptions, ContextMenu = cfg.ContextMenu,
+                })
+                return object
             end
 
             return Section
