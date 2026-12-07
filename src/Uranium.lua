@@ -8509,7 +8509,7 @@ function Uranium:CreateWindow(config)
             function Section:AddKeybind(cfg)
                 cfg = cfg or {}
                 local title = cfg.Title or "Keybind"
-                local key = cfg.Default or Enum.KeyCode.F
+                local key = cfg.Default == false and nil or (cfg.Default or Enum.KeyCode.F)
                 local mode = cfg.Mode or "Toggle"
                 local validModes = { Toggle = true, Hold = true, Always = true, Press = true }
                 if not validModes[mode] then mode = "Toggle" end
@@ -8566,7 +8566,7 @@ function Uranium:CreateWindow(config)
                 local KeyObj = { Type = "Keybind", Value = key, Mode = mode }
 
                 function KeyObj:GetState()
-                    return mode == "Always" or activeState
+                    return mode == "Always" or ((mode == "Toggle" or mode == "Hold") and activeState)
                 end
 
                 local entry = {
@@ -8607,14 +8607,9 @@ function Uranium:CreateWindow(config)
 
                 function KeyObj:SetMode(nextMode)
                     if not validModes[nextMode] then return false end
-                    local wasAlways = mode == "Always"
                     mode = nextMode
                     KeyObj.Mode = nextMode
-                    if nextMode == "Always" then
-                        activeState = true
-                    elseif wasAlways then
-                        activeState = false
-                    end
+                    activeState = nextMode == "Always"
                     return true
                 end
 
