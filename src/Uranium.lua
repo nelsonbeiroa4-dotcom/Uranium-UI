@@ -6403,7 +6403,7 @@ function Uranium:CreateWindow(config)
                     selectFilteredBtn.MouseButton1Click:Connect(function()
                         PulseClick(selectFilteredBtn)
                         for _, node in ipairs(nodes) do
-                            if node.Button.Visible then
+                            if node.Button.Visible and not node.Disabled then
                                 selected[node.Value] = true
                             end
                         end
