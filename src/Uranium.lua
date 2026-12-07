@@ -7170,6 +7170,39 @@ function Uranium:CreateWindow(config)
                 local callback = cfg.Callback
                 local maxLength = tonumber(cfg.MaxLength or cfg.MaxCharacters)
                 if maxLength then maxLength = math.max(0, math.floor(maxLength)) end
+
+                -- Count UTF-8 code points without relying on executor-specific
+                -- utf8.offset behavior. The returned substring always ends at a
+                -- character boundary, including for multi-byte input.
+                local function LimitInputText(text)
+                    text = tostring(text or "")
+                    if maxLength == nil then return text end
+                    if maxLength <= 0 then return "" end
+
+                    local characterCount = 0
+                    local byteIndex = 1
+                    while byteIndex <= #text do
+                        local firstByte = string.byte(text, byteIndex)
+                        local characterBytes = 1
+                        if firstByte and firstByte >= 0xF0 and firstByte <= 0xF4 then
+                            characterBytes = 4
+                        elseif firstByte and firstByte >= 0xE0 and firstByte <= 0xEF then
+                            characterBytes = 3
+                        elseif firstByte and firstByte >= 0xC2 and firstByte <= 0xDF then
+                            characterBytes = 2
+                        end
+
+                        characterCount += 1
+                        if characterCount > maxLength then
+                            return string.sub(text, 1, byteIndex - 1)
+                        end
+                        byteIndex += characterBytes
+                    end
+                    return text
+                end
+
+                -- Normalize the default before creating any UI or registering state.
+                value = LimitInputText(value)
                 local validationRules = table.clone(cfg.Validation or {})
                 if cfg.AllowEmpty == false then validationRules.Required = true end
                 if numeric then
@@ -7235,26 +7268,11 @@ function Uranium:CreateWindow(config)
                 })
                 Uranium:_BindTheme(box, "TextColor3", "TextPrimary")
 
-                local InputObj = { Type = "Input", Value = value }
+                local InputObj = { Type = "Input", Value = value, MaxLength = maxLength }
                 local programmaticInputUpdate = false
 
-                local function LimitInputText(text)
-                    text = tostring(text or "")
-                    if not maxLength then return text end
-                    if utf8 and utf8.offset then
-                        local bytePosition = utf8.offset(text, maxLength + 1)
-                        if bytePosition then return string.sub(text, 1, bytePosition - 1) end
-                        return text
-                    end
-                    return string.sub(text, 1, maxLength)
-                end
-
-                -- Apply the same constraints to the initial value and visible TextBox
-                -- that are applied to later SetValue/user edits.
-                value = LimitInputText(value)
-                InputObj.Value = value
-                box.Text = value
-
+                -- The default was normalized before the TextBox was created.
+                -- Keep the object value synchronized with the same rule thereafter.
                 function InputObj:SetValue(v, silent)
                     value = LimitInputText(v or "")
                     InputObj.Value = value
@@ -7267,6 +7285,14 @@ function Uranium:CreateWindow(config)
                 end
 
                 function InputObj:GetValue()
+                    local normalized = LimitInputText(value)
+                    if normalized ~= value then
+                        value = normalized
+                        InputObj.Value = normalized
+                        programmaticInputUpdate = true
+                        box.Text = normalized
+                        programmaticInputUpdate = false
+                    end
                     return value
                 end
                 function InputObj:Validate()
