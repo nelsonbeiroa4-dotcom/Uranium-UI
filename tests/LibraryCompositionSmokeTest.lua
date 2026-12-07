@@ -183,6 +183,38 @@ local ok, failure = xpcall(function()
     Hidden:SetVisible(true)
     Hidden:SetDisabled(false)
 
+    local DependencyMaster = Section:AddToggle({
+        Title = "Dependency master",
+        Default = false,
+        Flag = "QA_DependencyMaster",
+    })
+    local ManuallyHiddenDependent = Section:AddToggle({
+        Title = "Manual hidden dependent",
+        Visible = false,
+        Dependency = { Flag = "QA_DependencyMaster", Value = true },
+        Flag = "QA_ManualHiddenDependent",
+    })
+    DependencyMaster:SetValue(true, true)
+    assert(ManuallyHiddenDependent:GetVisible() == false, "Dependency must not override manual visibility")
+    ManuallyHiddenDependent:SetVisible(true)
+    assert(ManuallyHiddenDependent:GetVisible() == true, "Manual visibility should be restored while dependency is satisfied")
+    DependencyMaster:SetValue(false, true)
+    assert(ManuallyHiddenDependent:GetVisible() == false, "Unsatisfied hide dependency should hide the control")
+
+    local ManuallyDisabledDependent = Section:AddToggle({
+        Title = "Manual disabled dependent",
+        Disabled = true,
+        Dependency = { Flag = "QA_DependencyMaster", Value = true },
+        DependencyOptions = { Mode = "Disable" },
+        Flag = "QA_ManualDisabledDependent",
+    })
+    DependencyMaster:SetValue(true, true)
+    assert(ManuallyDisabledDependent:GetDisabled() == true, "Dependency must preserve manual disabled state")
+    ManuallyDisabledDependent:SetDisabled(false)
+    assert(ManuallyDisabledDependent:GetDisabled() == false, "Manual disabled state should clear when dependency is satisfied")
+    DependencyMaster:SetValue(false, true)
+    assert(ManuallyDisabledDependent:GetDisabled() == true, "Unsatisfied disable dependency should disable the control")
+
     local Destroyed = false
     SearchContainer:AddToggle({ Title = "Child to destroy", Flag = "QA_DestroyChild" })
     local child = SearchContainer._Children[#SearchContainer._Children]
