@@ -5943,17 +5943,57 @@ function Uranium:CreateWindow(config)
             function Section:AddSearchDropdown(cfg)
                 cfg = cfg or {}
                 local title = cfg.Title or "Search Dropdown"
-                local values = cfg.Values or {}
+                local function NormalizeValues(raw)
+                    local normalized = {}
+                    if type(raw) ~= "table" then return normalized end
+                    if #raw > 0 then
+                        for _, option in ipairs(raw) do table.insert(normalized, option) end
+                    else
+                        for value, label in pairs(raw) do
+                            table.insert(normalized, { _UraniumOption = true, Value = value, Label = tostring(label) })
+                        end
+                        table.sort(normalized, function(left, right) return left.Label < right.Label end)
+                    end
+                    return normalized
+                end
+                local function GetOptionValue(option)
+                    if type(option) == "table" then
+                        if option._UraniumOption then return option.Value end
+                        if option.Value ~= nil then return option.Value end
+                    end
+                    return option
+                end
+                local function GetOptionLabel(option)
+                    if type(option) == "table" then
+                        return tostring(option.Label or option.Title or option.Name or GetOptionValue(option))
+                    end
+                    return tostring(option)
+                end
+                local function FormatOption(value, option)
+                    if type(cfg.FormatDisplayValue) == "function" then
+                        local ok, formatted = pcall(cfg.FormatDisplayValue, value, option)
+                        if ok and formatted ~= nil then return tostring(formatted) end
+                    end
+                    return GetOptionLabel(option or value)
+                end
+                local values = NormalizeValues(cfg.Values or {})
+                local disabledValues = {}
+                for key, entry in pairs(cfg.DisabledValues or {}) do
+                    if type(key) == "number" then disabledValues[entry] = true
+                    elseif entry == true then disabledValues[key] = true end
+                end
+                local valueImages = table.clone(cfg.ValueImages or {})
                 local multi = cfg.Multi == true
-                local maxVisibleHeight = cfg.MaxHeight or 172
+                local maxVisibleHeight = math.max(60, tonumber(cfg.MaxHeight) or 172)
                 local callback = cfg.Callback
                 local opened = false
                 local searchQuery = ""
 
                 local selected = multi and {} or cfg.Default
                 if multi and type(cfg.Default) == "table" then
-                    for _, v in ipairs(cfg.Default) do
-                        selected[v] = true
+                    for key, entry in pairs(cfg.Default) do
+                        if type(key) == "number" then selected[entry] = true
+                        elseif entry == true then selected[key] = true end
                     end
                 end
 
@@ -6182,8 +6222,9 @@ function Uranium:CreateWindow(config)
                     if multi then
                         local active = {}
                         for _, opt in ipairs(values) do
-                            if selected[opt] then
-                                table.insert(active, tostring(opt))
+                            local optionValue = GetOptionValue(opt)
+                            if selected[optionValue] then
+                                table.insert(active, FormatOption(optionValue, opt))
                             end
                         end
                         if #active == 0 then
@@ -6194,7 +6235,14 @@ function Uranium:CreateWindow(config)
                             selLbl.Text = string.format("%s, %s +%d", active[1], active[2], #active - 2)
                         end
                     else
-                        selLbl.Text = selected ~= nil and tostring(selected) or "Select..."
+                        local displayValue
+                        for _, opt in ipairs(values) do
+                            if GetOptionValue(opt) == selected then
+                                displayValue = FormatOption(selected, opt)
+                                break
+                            end
+                        end
+                        selLbl.Text = selected ~= nil and (displayValue or tostring(selected)) or "Select..."
                     end
                 end
 
@@ -6227,7 +6275,8 @@ function Uranium:CreateWindow(config)
                     for _, node in ipairs(nodes) do
                         local isSel = multi and (selected[node.Value] == true) or (selected == node.Value)
                         node.Button.BackgroundColor3 = isSel and T.AccentDark or T.InputBg
-                        node.Label.TextColor3 = isSel and T.Accent or T.TextSecondary
+                        node.Button.BackgroundTransparency = node.Disabled and 0.45 or 0
+                        node.Label.TextColor3 = node.Disabled and T.TextMuted or (isSel and T.Accent or T.TextSecondary)
                         node.Label.FontFace = isSel and Uranium.Fonts.Bold or Uranium.Fonts.Regular
                         node.Check.Visible = isSel
                         node.Check.ImageColor3 = T.Accent
@@ -6258,25 +6307,42 @@ function Uranium:CreateWindow(config)
                     table.clear(nodes)
 
                     for idx, opt in ipairs(values) do
-                        local optStr = tostring(opt)
+                        local optionValue = GetOptionValue(opt)
+                        local optStr = FormatOption(optionValue, opt)
+                        local optionLabel = GetOptionLabel(opt)
+                        local isDisabled = disabledValues[optionValue] == true or disabledValues[optionLabel] == true
                         local optBtn = Create("TextButton", {
                             BackgroundColor3 = Uranium.Theme.InputBg,
+                            BackgroundTransparency = isDisabled and 0.45 or 0,
                             Size = UDim2.new(1, -4, 0, 30),
                             Text = "",
-                            AutoButtonColor = false,
+                            AutoButtonColor = not isDisabled,
+                            Active = not isDisabled,
+                            Selectable = not isDisabled,
                             LayoutOrder = idx,
                             ZIndex = 11,
                             Parent = scrollList,
                         })
                         AddCorner(optBtn, 7)
 
+                        local valueImage = valueImages[optionValue]
+                        if valueImage then
+                            local image = Create("ImageLabel", {
+                                BackgroundTransparency = 1,
+                                Position = UDim2.fromOffset(8, 7),
+                                Size = UDim2.fromOffset(16, 16),
+                                ZIndex = 12,
+                                Parent = optBtn,
+                            })
+                            ApplyIcon(image, valueImage, Uranium.Theme.TextSecondary)
+                        end
                         local lbl = Create("TextLabel", {
                             BackgroundTransparency = 1,
-                            Position = UDim2.fromOffset(10, 0),
-                            Size = UDim2.new(1, -34, 1, 0),
+                            Position = UDim2.fromOffset(valueImage and 32 or 10, 0),
+                            Size = UDim2.new(1, valueImage and -56 or -34, 1, 0),
                             FontFace = Uranium.Fonts.Regular,
                             Text = optStr,
-                            TextColor3 = Uranium.Theme.TextSecondary,
+                            TextColor3 = isDisabled and Uranium.Theme.TextMuted or Uranium.Theme.TextSecondary,
                             TextSize = 12,
                             TextXAlignment = Enum.TextXAlignment.Left,
                             TextTruncate = Enum.TextTruncate.AtEnd,
@@ -6295,9 +6361,10 @@ function Uranium:CreateWindow(config)
                         ApplyIcon(checkImg, "check", Uranium.Theme.Accent)
 
                         optBtn.MouseButton1Click:Connect(function()
+                            if isDisabled then return end
                             if multi then
                                 local previous = table.clone(selected)
-                                selected[opt] = not selected[opt]
+                                selected[optionValue] = not selected[optionValue]
                                 DropdownObj.Value = selected
                                 DropdownObj:NotifyChanged(selected, previous)
                                 UpdateDisplay()
@@ -6305,7 +6372,7 @@ function Uranium:CreateWindow(config)
                                 if callback then task.spawn(function() Uranium:SafeCallback("Control", callback, selected) end) end
                             else
                                 local previous = selected
-                                selected = opt
+                                selected = optionValue
                                 DropdownObj.Value = selected
                                 DropdownObj:NotifyChanged(selected, previous)
                                 UpdateDisplay()
@@ -6318,8 +6385,10 @@ function Uranium:CreateWindow(config)
                         end)
 
                         table.insert(nodes, {
-                            Value = opt,
-                            Lower = string.lower(optStr),
+                            Value = optionValue,
+                            LabelText = optStr,
+                            Lower = string.lower(optionLabel .. " " .. optStr),
+                            Disabled = isDisabled,
                             Button = optBtn,
                             Label = lbl,
                             Check = checkImg,
@@ -6374,9 +6443,57 @@ function Uranium:CreateWindow(config)
                 Uranium:_BindThemeCallback(container, PaintNodes)
 
                 function DropdownObj:SetValues(newValues)
-                    values = newValues or {}
+                    values = NormalizeValues(newValues or {})
                     UpdateDisplay()
                     BuildNodes()
+                    return true
+                end
+
+                function DropdownObj:AddValues(newValues)
+                    for _, option in ipairs(NormalizeValues(newValues or {})) do table.insert(values, option) end
+                    UpdateDisplay()
+                    BuildNodes()
+                    return true
+                end
+
+                function DropdownObj:SetDisabledValues(nextValues)
+                    table.clear(disabledValues)
+                    for key, entry in pairs(nextValues or {}) do
+                        if type(key) == "number" then disabledValues[entry] = true
+                        elseif entry == true then disabledValues[key] = true end
+                    end
+                    BuildNodes()
+                    return true
+                end
+
+                function DropdownObj:AddDisabledValues(nextValues)
+                    for key, entry in pairs(nextValues or {}) do
+                        if type(key) == "number" then disabledValues[entry] = true
+                        elseif entry == true then disabledValues[key] = true end
+                    end
+                    BuildNodes()
+                    return true
+                end
+
+                function DropdownObj:GetActiveValues()
+                    local active = {}
+                    for _, option in ipairs(values) do
+                        local value = GetOptionValue(option)
+                        if not disabledValues[value] and not disabledValues[GetOptionLabel(option)] then
+                            table.insert(active, value)
+                        end
+                    end
+                    return active
+                end
+
+                function DropdownObj:SetValueImages(images)
+                    valueImages = table.clone(images or {})
+                    BuildNodes()
+                    return true
+                end
+
+                function DropdownObj:GetValueImage(value)
+                    return valueImages[value]
                 end
 
                 function DropdownObj:SetValue(val, silent)
@@ -6417,7 +6534,15 @@ function Uranium:CreateWindow(config)
                 if cfg.Flag then
                     Uranium.Flags[cfg.Flag] = DropdownObj
                 end
-                RegisterItem(container, title .. " " .. table.concat(values, " "), DropdownObj, { Flag = cfg.Flag, Title = title, Tooltip = cfg.Tooltip, Dependency = cfg.Dependency, DependencyOptions = cfg.DependencyOptions, ContextMenu = cfg.ContextMenu })
+                local searchableOptions = {}
+                for _, option in ipairs(values) do
+                    table.insert(searchableOptions, GetOptionLabel(option))
+                end
+                RegisterItem(container, title .. " " .. table.concat(searchableOptions, " "), DropdownObj, {
+                    Flag = cfg.Flag, Title = title, Tooltip = cfg.Tooltip,
+                    Dependency = cfg.Dependency, DependencyOptions = cfg.DependencyOptions,
+                    ContextMenu = cfg.ContextMenu,
+                })
                 return DropdownObj
             end
 
