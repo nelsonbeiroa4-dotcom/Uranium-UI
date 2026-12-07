@@ -7389,7 +7389,18 @@ function Uranium:CreateWindow(config)
                     button.MouseButton1Click:Connect(function()
                         if buttonCfg.Callback then Uranium:SafeCallback("CollapsibleButton", buttonCfg.Callback) end
                     end)
-                    return { Destroy = function() button:Destroy() end, SetTitle = function(_, v) button.Text = tostring(v) end }
+                    return {
+                        _Frame = button,
+                        Destroy = function() button:Destroy() end,
+                        SetTitle = function(_, v) button.Text = tostring(v) end,
+                        SetDisabled = function(_, state)
+                            local disabled = state == true
+                            button.Active = not disabled
+                            button.Selectable = not disabled
+                            button.AutoButtonColor = not disabled
+                            return true
+                        end,
+                    }
                 end
                 header.MouseButton1Click:Connect(function() obj:SetExpanded(not expanded) end)
                 obj:SetExpanded(expanded)
@@ -9252,21 +9263,25 @@ function Uranium:CreateWindow(config)
                 local function applyInheritedDisabled(child, disabled)
                     if type(child) == "table" and type(child.SetDisabled) == "function" then
                         child:SetDisabled(disabled == true, true)
-                    elseif typeof(child) == "Instance" and child:IsA("GuiObject") then
+                        return
+                    end
+                    local frame = typeof(child) == "Instance" and child
+                        or (type(child) == "table" and (child._Frame or child.Frame or child._ContainerFrame))
+                    if frame and typeof(frame) == "Instance" and frame:IsA("GuiObject") then
                         local isDisabled = disabled == true
-                        if child:IsA("GuiButton") or child:IsA("TextBox") then
-                            child.Active = not isDisabled
-                            child.Selectable = not isDisabled
-                            if child:IsA("GuiButton") then child.AutoButtonColor = not isDisabled end
+                        if frame:IsA("GuiButton") or frame:IsA("TextBox") then
+                            frame.Active = not isDisabled
+                            frame.Selectable = not isDisabled
+                            if frame:IsA("GuiButton") then frame.AutoButtonColor = not isDisabled end
                         end
-                        for _, node in ipairs(child:GetDescendants()) do
+                        for _, node in ipairs(frame:GetDescendants()) do
                             if node:IsA("GuiButton") or node:IsA("TextBox") then
                                 node.Active = not isDisabled
                                 node.Selectable = not isDisabled
                                 if node:IsA("GuiButton") then node.AutoButtonColor = not isDisabled end
                             end
                         end
-                        child:SetAttribute("UraniumDisabled", isDisabled)
+                        frame:SetAttribute("UraniumDisabled", isDisabled)
                     end
                 end
 
