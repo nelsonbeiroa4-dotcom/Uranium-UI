@@ -9964,6 +9964,8 @@ function Uranium:CreateWindow(config)
                     Description = description,
                     _TitleLabel = titleLabel,
                     _DescriptionLabel = descriptionLabel,
+                    Visible = cfg.Visible,
+                    Disabled = cfg.Disabled,
                     Tooltip = cfg.Tooltip,
                     Dependency = cfg.Dependency,
                     DependencyOptions = cfg.DependencyOptions,
