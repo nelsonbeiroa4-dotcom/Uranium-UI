@@ -1609,6 +1609,7 @@ function Uranium:CreateWindow(config)
     local windowTitle = config.Title or "Uranium"
     local toggleKey = config.ToggleKey or Enum.KeyCode.RightControl
     local defaultSize = config.Size or UDim2.fromOffset(900, 565)
+    local defaultPosition = config.Position or UDim2.fromScale(0.5, 0.5)
     local logoAsset = config.Logo or config.Icon
     local unlockMouse = config.UnlockMouse ~= false
     Uranium.Debug = config.Debug == true
@@ -1638,7 +1639,7 @@ function Uranium:CreateWindow(config)
         ResetOnSpawn = false,
         ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
         IgnoreGuiInset = true,
-        DisplayOrder = 100,
+        DisplayOrder = config.AlwaysOnTop == true and 10000 or 100,
         Parent = GetSafeGuiParent(),
     })
     Uranium._ScreenGui = ScreenGui
@@ -1646,7 +1647,7 @@ function Uranium:CreateWindow(config)
     local MainFrame = Create("Frame", {
         Name = "MainFrame",
         BackgroundTransparency = 1,
-        Position = UDim2.fromScale(0.5, 0.5),
+        Position = defaultPosition,
         AnchorPoint = Vector2.new(0.5, 0.5),
         Size = defaultSize,
         ClipsDescendants = false,
@@ -2831,6 +2832,9 @@ function Uranium:CreateWindow(config)
         _Commands = {},
         MainFrame = MainFrame,
         ScreenGui = ScreenGui,
+        ToggleKey = toggleKey,
+        AlwaysOnTop = config.AlwaysOnTop == true,
+        SidebarCollapsed = false,
     }
 
     function Window:SetSize(size)
@@ -2866,6 +2870,56 @@ function Uranium:CreateWindow(config)
 
     function Window:GetAlwaysOnTop()
         return self.AlwaysOnTop == true
+    end
+
+    function Window:SetToggleKey(key)
+        if self._Unloaded then return false end
+        if key ~= nil and typeof(key) ~= "EnumItem" then return false end
+        toggleKey = key
+        self.ToggleKey = key
+        return true
+    end
+
+    function Window:GetToggleKey()
+        return toggleKey
+    end
+
+    function Window:SetSidebarCollapsed(state)
+        if self._Unloaded then return false end
+        SetSidebarCollapsed(state == true)
+        self.SidebarCollapsed = state == true
+        return true
+    end
+
+    function Window:IsSidebarCollapsed()
+        return sidebarCollapsed == true
+    end
+
+    function Window:SetCompact(state)
+        return self:SetSidebarCollapsed(state)
+    end
+
+    function Window:SetSidebarWidth(width)
+        local nextWidth = tonumber(width)
+        if self._Unloaded or not nextWidth then return false end
+        sidebarExpandedW = math.clamp(nextWidth, 150, 360)
+        if not sidebarCollapsed then SetSidebarCollapsed(false) end
+        return sidebarExpandedW
+    end
+
+    function Window:GetSidebarWidth()
+        return sidebarExpandedW
+    end
+
+    function Window:SetTitle(text)
+        if self._Unloaded then return false end
+        windowTitle = tostring(text or "")
+        if BrandTitle then BrandTitle.Text = windowTitle end
+        return true
+    end
+
+    function Window:GetTitle()
+        return windowTitle
     end
 
     function Window:_Emit(eventName, ...)
@@ -5065,6 +5119,8 @@ function Uranium:CreateWindow(config)
                         Uranium.Flags[cfgFlag] = component
                         Uranium.StateManager:Register(cfgFlag, component)
                     end
+                    if cfg.Visible ~= nil then component:SetVisible(cfg.Visible == true) end
+                    if cfg.Disabled ~= nil then component:SetDisabled(cfg.Disabled == true) end
                     if cfg.Tooltip then component:SetTooltip(cfg.Tooltip) end
                     if cfg.Dependency then component:SetDependency(cfg.Dependency, cfg.DependencyOptions) end
                     if cfg.ContextMenu then component:SetContextMenu(cfg.ContextMenu) end
@@ -5482,6 +5538,11 @@ function Uranium:CreateWindow(config)
             -- ================================================================
             function Section:AddDropdown(cfg)
                 cfg = cfg or {}
+                if cfg.Searchable == true then
+                    local searchConfig = table.clone(cfg)
+                    searchConfig.Searchable = nil
+                    return self:AddSearchDropdown(searchConfig)
+                end
                 local title = cfg.Title or "Dropdown"
                 local values = cfg.Values or {}
                 local multi = cfg.Multi == true
@@ -6770,6 +6831,8 @@ function Uranium:CreateWindow(config)
                 btn.MouseLeave:Connect(function()
                     Tween(btn, 0.14, { BackgroundColor3 = baseBg })
                 end)
+                local lastClick = 0
+                local clickDelay = math.clamp(tonumber(cfg.DoubleClickTime) or 0.28, 0.12, 0.8)
                 btn.MouseButton1Click:Connect(function()
                     PulseClick(btn)
                     Tween(btn, 0.08, { BackgroundTransparency = 0.2 })
@@ -6778,8 +6841,21 @@ function Uranium:CreateWindow(config)
                             Tween(btn, 0.12, { BackgroundTransparency = 0 })
                         end
                     end)
-                    if callback then task.spawn(function() Uranium:SafeCallback("Control", callback) end) end
+                    if cfg.DoubleClick == true then
+                        local now = os.clock()
+                        if now - lastClick <= clickDelay then
+                            lastClick = 0
+                            if callback then task.spawn(function() Uranium:SafeCallback("Control", callback) end) end
+                        else
+                            lastClick = now
+                        end
+                    elseif callback then
+                        task.spawn(function() Uranium:SafeCallback("Control", callback) end)
+                    end
                 end)
+                btn.Active = cfg.Disabled ~= true
+                btn.Selectable = cfg.Disabled ~= true
+                btn.Visible = cfg.Visible ~= false
 
                 RegisterItem(btn, title)
                 return btn
@@ -6915,6 +6991,7 @@ function Uranium:CreateWindow(config)
                 box.FocusLost:Connect(function(enterPressed)
                     Tween(fieldStroke, 0.14, { Color = Uranium.Theme.ElementStroke })
                     local txt = LimitInputText(box.Text)
+                    if txt ~= box.Text then box.Text = txt end
                     if numeric then
                         txt = txt:gsub("[^%d%.%-]", "")
                         box.Text = txt
@@ -8399,6 +8476,8 @@ function Uranium:CreateWindow(config)
                 local title = cfg.Title or "Keybind"
                 local key = cfg.Default or Enum.KeyCode.F
                 local mode = cfg.Mode or "Toggle"
+                local validModes = { Toggle = true, Hold = true, Always = true, Press = true }
+                if not validModes[mode] then mode = "Toggle" end
                 local callback = cfg.Callback
                 local changedCallback = cfg.ChangedCallback
                 local activeState = (mode == "Always")
@@ -8459,7 +8538,9 @@ function Uranium:CreateWindow(config)
                     Key = key,
                     OnPress = function()
                         if listening then return end
-                        if mode == "Toggle" then
+                        if mode == "Press" then
+                            if callback then task.spawn(function() Uranium:SafeCallback("Control", callback, true) end) end
+                        elseif mode == "Toggle" then
                             activeState = not activeState
                             if callback then task.spawn(function() Uranium:SafeCallback("Control", callback, activeState) end) end
                         elseif mode == "Hold" then
@@ -8477,10 +8558,33 @@ function Uranium:CreateWindow(config)
                 table.insert(Window._Keybinds, entry)
 
                 function KeyObj:SetKey(newKey)
+                    if newKey ~= nil and typeof(newKey) ~= "EnumItem" then return false end
                     key = newKey
                     KeyObj.Value = key
                     entry.Key = key
                     keyBtn.Text = FormatKeyName(key)
+                    return true
+                end
+
+                function KeyObj:GetKey()
+                    return key
+                end
+
+                function KeyObj:SetMode(nextMode)
+                    if not validModes[nextMode] then return false end
+                    local wasAlways = mode == "Always"
+                    mode = nextMode
+                    KeyObj.Mode = nextMode
+                    if nextMode == "Always" then
+                        activeState = true
+                    elseif wasAlways then
+                        activeState = false
+                    end
+                    return true
+                end
+
+                function KeyObj:GetMode()
+                    return mode
                 end
 
                 keyBtn.MouseButton1Click:Connect(function()
@@ -9036,20 +9140,29 @@ function Uranium:CreateWindow(config)
                     text = string.lower(tostring(text or ""))
                     if text == "" then return end
                     local owner = containerObject._SearchOwner or containerObject
-                    if owner._AppendSearch then
-                        owner:_AppendSearch(text)
-                    elseif owner._RegisteredItem then
+                    if owner._RegisteredItem then
                         owner._RegisteredItem.SearchText = (owner._RegisteredItem.SearchText or "") .. " " .. text
+                    elseif owner ~= containerObject and type(owner._AppendSearch) == "function" then
+                        owner:_AppendSearch(text)
                     end
                     local parent = containerObject._ParentContainer
-                    if parent and parent ~= owner and parent._AppendSearch then
+                    if parent and parent ~= owner and type(parent._AppendSearch) == "function" then
                         parent:_AppendSearch(text)
                     end
                 end
 
                 if not containerObject._AppendSearch then
                     function containerObject:_AppendSearch(text)
-                        appendSearch(text)
+                        local owner = self._SearchOwner or self
+                        if owner._RegisteredItem then
+                            owner._RegisteredItem.SearchText = (owner._RegisteredItem.SearchText or "") .. " " .. string.lower(tostring(text or ""))
+                        elseif owner ~= self and type(owner._AppendSearch) == "function" then
+                            owner:_AppendSearch(text)
+                        end
+                        local parent = self._ParentContainer
+                        if parent and parent ~= owner and type(parent._AppendSearch) == "function" then
+                            parent:_AppendSearch(text)
+                        end
                     end
                 end
 
@@ -9620,6 +9733,23 @@ function Uranium:CreateWindow(config)
             self._PageTitle = self._Name
             if self._Label then self._Label.Text = self._Name end
             if Window._ActiveTab == self then PageTitle.Text = self._PageTitle end
+            return true
+        end
+        function Tab:SetIcon(iconName)
+            if not self._Icon then return false end
+            ApplyIcon(self._Icon, iconName, Uranium.Theme.TextMuted)
+            self.Icon = iconName
+            return true
+        end
+        function Tab:SetOrder(order)
+            local nextOrder = tonumber(order)
+            if not nextOrder then return false end
+            self._Order = math.max(1, math.floor(nextOrder))
+            if self._Button then self._Button.LayoutOrder = self._Order end
+            return true
+        end
+        function Tab:GetOrder()
+            return self._Button and self._Button.LayoutOrder or self._Order
         end
         function Tab:Destroy()
             for index = #self._Sections, 1, -1 do self._Sections[index]:Destroy() end
