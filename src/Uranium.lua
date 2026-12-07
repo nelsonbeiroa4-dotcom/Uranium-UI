@@ -5395,7 +5395,8 @@ function Uranium:CreateWindow(config)
                 local min = cfg.Min or 0
                 local max = cfg.Max or 100
                 local rounding = cfg.Rounding or 0
-                local suffix = cfg.Suffix or ""
+                local suffix = tostring(cfg.Suffix or "")
+                local prefix = tostring(cfg.Prefix or "")
                 local value = math.clamp(cfg.Default or min, min, max)
                 local callback = cfg.Callback
 
@@ -5432,7 +5433,7 @@ function Uranium:CreateWindow(config)
                     Position = UDim2.new(1, -86, 0, 8),
                     Size = UDim2.fromOffset(74, 16),
                     FontFace = Uranium.Fonts.Bold,
-                    Text = tostring(RoundNumber(value, rounding)) .. suffix,
+                    Text = prefix .. tostring(RoundNumber(value, rounding)) .. suffix,
                     TextColor3 = Uranium.Theme.Accent,
                     TextSize = 12,
                     TextXAlignment = Enum.TextXAlignment.Right,
@@ -5492,7 +5493,7 @@ function Uranium:CreateWindow(config)
                     local alpha = (value - min) / math.max(max - min, 0.0001)
                     fill.Size = UDim2.new(alpha, 0, 1, 0)
                     thumb.Position = UDim2.new(alpha, -6, 0.5, -6)
-                    valLbl.Text = FormatSliderValue(value) .. suffix
+                    valLbl.Text = prefix .. FormatSliderValue(value) .. suffix
                     if not silent and callback then
                         task.spawn(function() Uranium:SafeCallback("Control", callback, value) end)
                     end
@@ -5525,6 +5526,50 @@ function Uranium:CreateWindow(config)
                 end
 
                 valLbl.Text = FormatSliderValue(value) .. suffix
+
+                function SliderObj:SetPrefix(nextPrefix)
+                    prefix = tostring(nextPrefix or "")
+                    valLbl.Text = prefix .. FormatSliderValue(value) .. suffix
+                    return true
+                end
+
+                local valueInput
+                if cfg.AllowRightClickInput == true then
+                    valLbl.Active = true
+                    valueInput = Create("TextBox", {
+                        BackgroundColor3 = Uranium.Theme.InputBg,
+                        BackgroundTransparency = 0.05,
+                        Position = valLbl.Position,
+                        Size = valLbl.Size,
+                        FontFace = Uranium.Fonts.Bold,
+                        Text = tostring(value),
+                        TextColor3 = Uranium.Theme.TextPrimary,
+                        TextSize = 11,
+                        TextXAlignment = Enum.TextXAlignment.Right,
+                        ClearTextOnFocus = false,
+                        Visible = false,
+                        ZIndex = 12,
+                        Parent = box,
+                    })
+                    AddCorner(valueInput, 5)
+                    Uranium:_BindTheme(valueInput, "BackgroundColor3", "InputBg")
+                    Uranium:_BindTheme(valueInput, "TextColor3", "TextPrimary")
+                    valLbl.InputBegan:Connect(function(input)
+                        if input.UserInputType == Enum.UserInputType.MouseButton2 and not SliderObj.Disabled then
+                            valueInput.Text = tostring(value)
+                            valueInput.Visible = true
+                            valLbl.Visible = false
+                            valueInput:CaptureFocus()
+                            valueInput.CursorPosition = #valueInput.Text + 1
+                        end
+                    end)
+                    valueInput.FocusLost:Connect(function()
+                        local parsed = tonumber(valueInput.Text)
+                        if parsed then SliderObj:SetValue(parsed) end
+                        valueInput.Visible = false
+                        valLbl.Visible = true
+                    end)
+                end
 
                 local function UpdateFromInput(inputPosX)
                     local rel = math.clamp((inputPosX - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
