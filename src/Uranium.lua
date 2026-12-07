@@ -9118,6 +9118,42 @@ function Uranium:CreateWindow(config)
             end
 
 
+            function Section:AddBlank(cfg)
+                if type(cfg) == "number" then cfg = { Height = cfg } end
+                cfg = cfg or {}
+                local height = math.clamp(tonumber(cfg.Height or cfg.Size) or 8, 0, 256)
+                local frame = Create("Frame", {
+                    Name = "BlankSpace",
+                    BackgroundTransparency = 1,
+                    BorderSizePixel = 0,
+                    Size = UDim2.new(1, 0, 0, height),
+                    ZIndex = 8,
+                    Parent = body,
+                })
+                local object = { Type = "Blank", Height = height }
+                function object:SetHeight(nextHeight)
+                    local number = tonumber(nextHeight)
+                    if not number then return false end
+                    height = math.clamp(number, 0, 256)
+                    object.Height = height
+                    frame.Size = UDim2.new(1, 0, 0, height)
+                    task.defer(SyncColumnsHeight)
+                    return true
+                end
+                function object:GetHeight() return height end
+                RegisterItem(frame, "", object, {
+                    Title = cfg.Title or " ",
+                    Tooltip = cfg.Tooltip,
+                    Dependency = cfg.Dependency,
+                    DependencyOptions = cfg.DependencyOptions,
+                })
+                return object
+            end
+
+            function Section:AddSpacer(cfg)
+                return self:AddBlank(cfg)
+            end
+
             -- ====================================================================
             -- COMPOSITION / BUILDING BLOCKS
             -- All builders are opt-in. A new Window contains no prebuilt controls.
