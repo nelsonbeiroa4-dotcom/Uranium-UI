@@ -126,12 +126,12 @@ Tabs expose `SetTitle`, `SetIcon`, `SetOrder`, `GetOrder`, `SetVisible` and `Des
 |---|---|---|
 | `AddToggle` / `AddCheckbox` | Title, Description, Default, Keybind, CountAsModule, Flag, Callback | Boolean control |
 | `AddSlider` | Title, Min, Max, Default, Rounding, Suffix, FormatDisplayValue, Flag, Callback | Slider control |
-| `AddDropdown` | Title, Values, Default, Multi, Searchable, DisabledValues, FormatDisplayValue, Flag, Callback | Dropdown or search dropdown |
+| `AddDropdown` | Title, Values, Default, Multi, Searchable, DisabledValues, ValueImages, FormatDisplayValue, Flag, Callback | Dropdown or search dropdown |
 | `AddKeyBox` | Title, Default, MaxLength, Validation, VerifyValue, Flag, Callback | Validated key/text entry |
 | `AddBadge` | Text, Variant, Color, Tooltip | Small status badge |
 | `AddEmptyState` | Title, Description, Icon | Empty-content placeholder |
 | `AddBlank` / `AddSpacer` | Height | Adjustable layout spacing |
-| `AddSearchDropdown` | Title, Values, Default, Multi, MaxHeight, Flag, Callback | Search dropdown |
+| `AddSearchDropdown` / `AddSearchableDropdown` | Title, Values, Default, Multi, MaxHeight, DisabledValues, ValueImages, FormatDisplayValue, Flag, Callback | Search dropdown |
 | `AddPlayerList` | Title, Flag and player-list options | Player-list control |
 | `AddButton` | Title, Icon, Style, Callback | TextButton instance |
 | `AddInput` | Title, Placeholder, Default, Numeric, Finished, Flag, Callback | Input control |
@@ -194,7 +194,7 @@ Control:OnDestroy(function() print("Control destroyed") end)
 
 The existing `AddButton` returns its Roblox TextButton instance; it is not a table-backed control and therefore does not expose the common lifecycle wrapper. Set `DoubleClick = true` to require a double-click; `DoubleClickTime` controls the click interval.
 
-All table-backed controls accept common `Visible` and `Disabled` initial options in addition to `SetVisible` and `SetDisabled`. Inputs accept `MaxLength`, `AllowEmpty`, `ClearTextOnFocus` and a custom `VerifyValue(value)` validator. Sliders expose `SetMin`, `SetMax` and `SetSuffix`; dropdowns expose `AddValues`, `SetDisabledValues`, `AddDisabledValues` and `GetActiveValues`.
+All table-backed controls accept common `Visible` and `Disabled` initial options in addition to `SetVisible` and `SetDisabled`. Inputs accept `MaxLength`, `AllowEmpty`, `ClearTextOnFocus` and a custom `VerifyValue(value)` validator. Sliders expose `SetMin`, `SetMax` and `SetSuffix`; dropdowns expose `AddValues`, `SetDisabledValues`, `AddDisabledValues`, `GetActiveValues`, `SetValueImages` and `GetValueImage`. Both standard and searchable dropdowns accept arrays, maps such as `Values = { safe = "Safe mode" }`, or option records such as `{ Value = "safe", Label = "Safe mode" }`. `FormatDisplayValue(value, option)` can customize labels, while `ValueImages = { safe = "rbxassetid://..." }` adds optional per-value icons.
 
 ### Collapsible content
 
