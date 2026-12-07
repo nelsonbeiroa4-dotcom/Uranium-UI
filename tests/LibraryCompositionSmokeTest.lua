@@ -239,12 +239,15 @@ local ok, failure = xpcall(function()
     -- Keybind state modes and window/tab configuration methods.
     local Keybind = Section:AddKeybind({
         Title = "Action",
-        Default = Enum.KeyCode.F,
+        Default = false,
         Mode = "Toggle",
         Flag = "QA_Keybind",
     })
-    assert(Keybind:GetKey() == Enum.KeyCode.F, "Keybind GetKey failed")
+    assert(Keybind:GetKey() == nil, "Explicit unbound keybind default failed")
+    assert(Keybind:GetState() == false, "Unbound keybind should not report an active state")
+    assert(Keybind:SetMode("Always") and Keybind:GetState(), "Keybind Always mode failed")
     assert(Keybind:SetMode("Press") and Keybind:GetMode() == "Press", "Keybind Press mode failed")
+    assert(Keybind:GetState() == false, "Press mode must not retain an old active state")
     assert(Keybind:SetKey(Enum.KeyCode.G) and Keybind:GetKey() == Enum.KeyCode.G, "Keybind SetKey failed")
 
     assert(Tab:SetIcon("settings"), "Tab SetIcon failed")
