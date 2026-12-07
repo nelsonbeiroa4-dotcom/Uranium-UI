@@ -9660,6 +9660,13 @@ function Uranium:CreateWindow(config)
                     end
                 end
 
+                local function isContainerDisabled(container)
+                    if type(container) ~= "table" then return false end
+                    return container._ContainerDisabled == true
+                        or container.Disabled == true
+                        or container._ManualDisabled == true
+                end
+
                 local function applyInheritedDisabled(child, disabled)
                     if type(child) == "table" and type(child.SetDisabled) == "function" then
                         child:SetDisabled(disabled == true, true)
@@ -9753,7 +9760,7 @@ function Uranium:CreateWindow(config)
                                 if type(result) == "table" and result ~= self then
                                     result._ParentContainer = self
                                 end
-                                applyInheritedDisabled(result, self.Disabled == true)
+                                applyInheritedDisabled(result, isContainerDisabled(self))
                                 appendSearch(searchTextFor(capturedName, args))
                                 resizeHorizontalChildren()
                             end
@@ -9769,7 +9776,13 @@ function Uranium:CreateWindow(config)
                     local previousSetDisabled = containerObject.SetDisabled
                     containerObject.SetDisabled = function(self, state, inherited)
                         local result = previousSetDisabled(self, state, inherited)
-                        local effectiveDisabled = self.Disabled == true
+                        -- Keep an explicit container-level state instead of relying
+                        -- only on a generic component field. New children may be
+                        -- created long after the initial Disabled config was applied.
+                        self._ContainerDisabled = self.Disabled == true
+                            or self._ManualDisabled == true
+                            or self._ParentDisabled == true
+                        local effectiveDisabled = isContainerDisabled(self)
                         for _, child in ipairs(self._Children or {}) do
                             applyInheritedDisabled(child, effectiveDisabled)
                         end
@@ -9931,6 +9944,9 @@ function Uranium:CreateWindow(config)
                     _Frame = frame,
                     _Content = content,
                     _Children = {},
+                    _ContainerDisabled = cfg.Disabled == true,
+                    Disabled = cfg.Disabled == true,
+                    _ManualDisabled = cfg.Disabled == true,
                     _Section = Section,
                     _Window = Window,
                     _TitleLabel = titleLabel,
