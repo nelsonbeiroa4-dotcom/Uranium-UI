@@ -5382,7 +5382,12 @@ function Uranium:CreateWindow(config)
                     Window:_NotifyModulesChanged()
                 end
 
-                RegisterItem(row, title .. " " .. (desc or ""), ToggleObj, { Flag = cfg.Flag, Title = title, Description = desc, _TitleLabel = tLbl, Tooltip = cfg.Tooltip, Dependency = cfg.Dependency, DependencyOptions = cfg.DependencyOptions, ContextMenu = cfg.ContextMenu })
+                RegisterItem(row, title .. " " .. (desc or ""), ToggleObj, {
+                    Flag = cfg.Flag, Title = title, Description = desc, _TitleLabel = tLbl,
+                    Visible = cfg.Visible, Disabled = cfg.Disabled,
+                    Tooltip = cfg.Tooltip, Dependency = cfg.Dependency,
+                    DependencyOptions = cfg.DependencyOptions, ContextMenu = cfg.ContextMenu,
+                })
                 return ToggleObj
             end
             
