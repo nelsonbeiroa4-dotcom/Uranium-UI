@@ -6546,6 +6546,10 @@ function Uranium:CreateWindow(config)
                 return DropdownObj
             end
 
+            function Section:AddSearchableDropdown(cfg)
+                return self:AddSearchDropdown(cfg or {})
+            end
+
             -- ================================================================
             -- CONTROL: OPTIMIZED LIVE PLAYER LIST (POOLED + DISTANCE + ACTIONS)
             -- ================================================================
