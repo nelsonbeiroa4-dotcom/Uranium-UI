@@ -57,7 +57,6 @@ local ok, failure = xpcall(function()
         Side = "Full",
     })
 
-    local QA-IGNORE = nil
     local ResultsLog = LogSection:AddLog({
         Title = "Uranium QA Console",
         Height = 190,
