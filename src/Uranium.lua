@@ -2618,7 +2618,7 @@ function Uranium:CreateWindow(config)
         Position = UDim2.fromOffset(2, 0),
         Size = UDim2.new(1, -380, 1, 0),
         FontFace = Uranium.Fonts.Bold,
-        Text = "Overview",
+        Text = "",
         TextColor3 = Uranium.Theme.TextPrimary,
         TextSize = 22,
         TextXAlignment = Enum.TextXAlignment.Left,
@@ -5894,8 +5894,20 @@ function Uranium:CreateWindow(config)
                     return true
                 end
 
+                function DropdownObj:AddValueImages(images)
+                    for value, image in pairs(images or {}) do valueImages[value] = image end
+                    RebuildOptions()
+                    return true
+                end
+
                 function DropdownObj:GetValueImage(value)
                     return valueImages[value]
+                end
+
+                function DropdownObj:SetText(nextTitle)
+                    title = tostring(nextTitle or "")
+                    dTitle.Text = title
+                    return true
                 end
 
                 function DropdownObj:SetDisabledValues(nextValues)
@@ -6537,8 +6549,20 @@ function Uranium:CreateWindow(config)
                     return true
                 end
 
+                function DropdownObj:AddValueImages(images)
+                    for value, image in pairs(images or {}) do valueImages[value] = image end
+                    BuildNodes()
+                    return true
+                end
+
                 function DropdownObj:GetValueImage(value)
                     return valueImages[value]
+                end
+
+                function DropdownObj:SetText(nextTitle)
+                    title = tostring(nextTitle or "")
+                    dTitle.Text = title
+                    return true
                 end
 
                 function DropdownObj:SetValue(val, silent)
