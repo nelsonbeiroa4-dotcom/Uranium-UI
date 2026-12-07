@@ -72,7 +72,21 @@ local ok, failure = xpcall(function()
     Amount:SetMax(200)
     Amount:SetValue(75, true)
     Amount:SetSuffix(" px")
+    Amount:SetPrefix("~")
+    assert(Amount:SetPrefix("≈"), "Slider SetPrefix failed")
     assert(Amount:GetValue() == 75, "Slider runtime range/value methods failed")
+
+    local EditableSlider = Section:AddSlider({
+        Title = "Editable slider",
+        Min = 0,
+        Max = 100,
+        Default = 15,
+        Prefix = "$",
+        Suffix = " USD",
+        AllowRightClickInput = true,
+    })
+    EditableSlider:SetValue(42, true)
+    assert(EditableSlider:GetValue() == 42, "Editable slider construction failed")
 
     -- Row and grid containers.
     local Row = Section:AddRow({ Title = "Inline", Gap = 8 })
@@ -101,6 +115,18 @@ local ok, failure = xpcall(function()
     )
 
     -- Input length, validation, key box, and dropdown configuration.
+    local Color = Section:AddColorPicker({
+        Title = "Color with alpha",
+        Default = Color3.fromRGB(100, 160, 220),
+        Transparency = 0.25,
+        Flag = "QA_Color",
+    })
+    assert(Color:GetTransparency() == 0.25, "Color picker transparency default failed")
+    assert(Color:SetTransparency(0.75, true), "Color picker transparency setter failed")
+    assert(Color:GetTransparency() == 0.75, "Color picker transparency update failed")
+    assert(Color:SetValueRGB(Color3.fromRGB(200, 120, 80), 0.5, true), "Color picker RGB+alpha setter failed")
+    assert(Color:GetTransparency() == 0.5, "Color picker SetValueRGB transparency failed")
+
     local Input = Section:AddInput({
         Title = "Short code",
         Default = "123456",
