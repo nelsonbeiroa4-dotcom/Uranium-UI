@@ -4773,15 +4773,25 @@ function Uranium:CreateWindow(config)
                     end
                     function component:SetVisible(state)
                         if self._Destroyed or not self._Frame then return false end
-                        self._Frame.Visible = state == true
-                        item.ManualVisible = state == true
+                        self._ManualVisible = state == true
+                        item.ManualVisible = self._ManualVisible
+                        local dependencyVisible = not (
+                            self._DependencyOptions
+                            and self._DependencyOptions.Mode ~= "Disable"
+                            and self._DependencySatisfied == false
+                        )
+                        self._Frame.Visible = self._ManualVisible and dependencyVisible
                         task.defer(SyncColumnsHeight)
                         return true
                     end
                     function component:GetVisible() return not self._Destroyed and self._Frame ~= nil and self._Frame.Visible end
                     function component:SetDisabled(state)
                         if self._Destroyed or not self._Frame then return false end
-                        self.Disabled = state == true
+                        self._ManualDisabled = state == true
+                        local dependencyDisabled = self._DependencyOptions
+                            and self._DependencyOptions.Mode == "Disable"
+                            and self._DependencySatisfied == false
+                        self.Disabled = self._ManualDisabled or dependencyDisabled == true
                         for _, node in ipairs(self._Frame:GetDescendants()) do
                             if node:IsA("GuiButton") or node:IsA("TextBox") then
                                 node.Active = not self.Disabled
@@ -4981,6 +4991,7 @@ function Uranium:CreateWindow(config)
                     function component:SetDependency(dependency, options)
                         if self._Destroyed then return nil end
                         options = options or {}
+                        self._DependencyOptions = options
                         if self._DependencyConnection then
                             self._Connections:Remove(self._DependencyConnection, true)
                             self._DependencyConnection = nil
@@ -5003,8 +5014,15 @@ function Uranium:CreateWindow(config)
                                 expected = dependency.Value
                                 valid = expected ~= nil and ValuesEqual(current, expected) or (expected == nil and current == true)
                             end
-                            if options.Mode == "Disable" then self:SetDisabled(not valid) else self:SetVisible(valid) end
                             self._DependencySatisfied = valid
+                            if options.Mode == "Disable" then
+                                self:SetDisabled(self._ManualDisabled == true)
+                            else
+                                local manualVisible = item.ManualVisible ~= false
+                                self._Frame.Visible = manualVisible and valid
+                                task.defer(SyncColumnsHeight)
+                                self:SetDisabled(self._ManualDisabled == true)
+                            end
                         end
                         if type(dependency) == "table" and dependency.OnChanged then
                             self._DependencyConnection = dependency:OnChanged(evaluate)
