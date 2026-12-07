@@ -1620,6 +1620,7 @@ function Uranium:CreateWindow(config)
     local sidebarExpandedW = 216
     local sidebarCollapsedW = 64
     local sidebarCollapsed = false
+    local SetSidebarCollapsed
     local isVisible = true
     local responsiveScale = 1
     local isCompactMode = false
@@ -3664,7 +3665,7 @@ function Uranium:CreateWindow(config)
         end
     end))
 
-    local function SetSidebarCollapsed(state)
+    SetSidebarCollapsed = function(state)
         sidebarCollapsed = state
         AccountMenu.Visible = false
         CloseStatMenu()
