@@ -4785,13 +4785,19 @@ function Uranium:CreateWindow(config)
                         return true
                     end
                     function component:GetVisible() return not self._Destroyed and self._Frame ~= nil and self._Frame.Visible end
-                    function component:SetDisabled(state)
+                    function component:SetDisabled(state, inherited)
                         if self._Destroyed or not self._Frame then return false end
-                        self._ManualDisabled = state == true
+                        if inherited == true then
+                            self._ParentDisabled = state == true
+                        else
+                            self._ManualDisabled = state == true
+                        end
                         local dependencyDisabled = self._DependencyOptions
                             and self._DependencyOptions.Mode == "Disable"
                             and self._DependencySatisfied == false
-                        self.Disabled = self._ManualDisabled or dependencyDisabled == true
+                        self.Disabled = self._ManualDisabled == true
+                            or self._ParentDisabled == true
+                            or dependencyDisabled == true
                         for _, node in ipairs(self._Frame:GetDescendants()) do
                             if node:IsA("GuiButton") or node:IsA("TextBox") then
                                 node.Active = not self.Disabled
@@ -9243,6 +9249,27 @@ function Uranium:CreateWindow(config)
                     end
                 end
 
+                local function applyInheritedDisabled(child, disabled)
+                    if type(child) == "table" and type(child.SetDisabled) == "function" then
+                        child:SetDisabled(disabled == true, true)
+                    elseif typeof(child) == "Instance" and child:IsA("GuiObject") then
+                        local isDisabled = disabled == true
+                        if child:IsA("GuiButton") or child:IsA("TextBox") then
+                            child.Active = not isDisabled
+                            child.Selectable = not isDisabled
+                            if child:IsA("GuiButton") then child.AutoButtonColor = not isDisabled end
+                        end
+                        for _, node in ipairs(child:GetDescendants()) do
+                            if node:IsA("GuiButton") or node:IsA("TextBox") then
+                                node.Active = not isDisabled
+                                node.Selectable = not isDisabled
+                                if node:IsA("GuiButton") then node.AutoButtonColor = not isDisabled end
+                            end
+                        end
+                        child:SetAttribute("UraniumDisabled", isDisabled)
+                    end
+                end
+
                 local function resizeHorizontalChildren()
                     if containerObject._Layout ~= "Horizontal" then return end
                     local frames = {}
@@ -9257,6 +9284,32 @@ function Uranium:CreateWindow(config)
                     for _, frame in ipairs(frames) do
                         local oldSize = frame.Size
                         frame.Size = UDim2.new(1 / count, -(gap * (count - 1) / count), oldSize.Y.Scale, oldSize.Y.Offset)
+                    end
+                end
+
+                -- Existing groupbox/collapsible builders are wrapped too. They keep
+                -- their own child registration; this wrapper only applies inherited
+                -- disabled state to controls added after the parent was disabled.
+                if not containerObject._NestedExistingWrapped then
+                    containerObject._NestedExistingWrapped = true
+                    local existingBuilders = {}
+                    for methodName, method in pairs(containerObject) do
+                        if type(method) == "function" and string.sub(methodName, 1, 3) == "Add" then
+                            existingBuilders[methodName] = method
+                        end
+                    end
+                    for methodName, method in pairs(existingBuilders) do
+                        local capturedName = methodName
+                        local capturedMethod = method
+                        containerObject[capturedName] = function(self, ...)
+                            if self._Destroyed then return nil end
+                            local result = capturedMethod(self, ...)
+                            if result ~= nil then
+                                applyInheritedDisabled(result, self.Disabled == true)
+                                resizeHorizontalChildren()
+                            end
+                            return result
+                        end
                     end
                 end
 
@@ -9277,10 +9330,15 @@ function Uranium:CreateWindow(config)
                             body = previousBody
                             if not ok then error(result, 2) end
                             if result ~= nil then
-                                table.insert(self._Children, result)
+                                local alreadyTracked = false
+                                for _, child in ipairs(self._Children) do
+                                    if child == result then alreadyTracked = true break end
+                                end
+                                if not alreadyTracked then table.insert(self._Children, result) end
                                 if type(result) == "table" and result ~= self then
                                     result._ParentContainer = self
                                 end
+                                applyInheritedDisabled(result, self.Disabled == true)
                                 appendSearch(searchTextFor(capturedName, args))
                                 resizeHorizontalChildren()
                             end
@@ -9291,6 +9349,19 @@ function Uranium:CreateWindow(config)
 
                 -- Groupbox and Tabbox own a shared child collection already.
                 -- Other containers wrap their generic Destroy with child cleanup.
+                if type(containerObject.SetDisabled) == "function" and not containerObject._NestedDisabledWrapped then
+                    containerObject._NestedDisabledWrapped = true
+                    local previousSetDisabled = containerObject.SetDisabled
+                    containerObject.SetDisabled = function(self, state, inherited)
+                        local result = previousSetDisabled(self, state, inherited)
+                        local effectiveDisabled = self.Disabled == true
+                        for _, child in ipairs(self._Children or {}) do
+                            applyInheritedDisabled(child, effectiveDisabled)
+                        end
+                        return result
+                    end
+                end
+
                 if not containerObject._ManagesChildren then
                     local previousDestroy = containerObject.Destroy
                     function containerObject:Destroy()
