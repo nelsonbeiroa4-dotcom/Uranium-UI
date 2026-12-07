@@ -380,7 +380,10 @@ local ok, failure = xpcall(function()
 
     MappedDropdown:AddValues({ turbo = "Turbo mode" })
     MappedDropdown:AddValueImages({ turbo = "rbxassetid://654321" })
-    MappedDropdown:SetValueImages({ safe = "rbxassetid://123456" })
+    MappedDropdown:SetValueImages({
+        safe = "rbxassetid://123456",
+        turbo = "rbxassetid://654321",
+    })
     MappedDropdown:SetText("Mapped dropdown test")
     MappedDropdown:SetDisabledValues({ "fast" })
 
