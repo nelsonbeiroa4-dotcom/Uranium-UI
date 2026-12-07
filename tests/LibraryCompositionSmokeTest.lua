@@ -164,10 +164,24 @@ local ok, failure = xpcall(function()
     local SearchDropdown = Section:AddDropdown({
         Title = "Searchable mode",
         Searchable = true,
-        Values = { "One", "Two", "Three" },
-        Default = "One",
+        Values = {
+            one = "First option",
+            two = "Second option",
+            three = "Third option",
+        },
+        Default = "one",
+        Multi = true,
+        DisabledValues = { "three" },
+        ValueImages = { one = "rbxassetid://123456" },
     })
     assert(SearchDropdown ~= nil, "Searchable=true did not route to SearchDropdown")
+    assert(SearchDropdown:GetValue().one == true, "Searchable mapped option default failed")
+    assert(#SearchDropdown:GetActiveValues() == 2, "Search dropdown active values failed")
+    assert(SearchDropdown:GetValueImage("one") == "rbxassetid://123456", "Search dropdown value image failed")
+    SearchDropdown:AddValues({ four = "Fourth option" })
+    assert(#SearchDropdown:GetActiveValues() == 3, "Search dropdown AddValues failed")
+    SearchDropdown:SetDisabledValues({ "two", "three" })
+    assert(#SearchDropdown:GetActiveValues() == 2, "Search dropdown SetDisabledValues failed")
 
     -- Groupbox and Tabbox reuse the same control builders.
     local Group = Section:AddGroupbox({ Title = "Advanced" })
