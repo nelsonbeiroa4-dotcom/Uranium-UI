@@ -182,6 +182,12 @@ local ok, failure = xpcall(function()
     assert(#SearchDropdown:GetActiveValues() == 3, "Search dropdown AddValues failed")
     SearchDropdown:SetDisabledValues({ "two", "three" })
     assert(#SearchDropdown:GetActiveValues() == 2, "Search dropdown SetDisabledValues failed")
+    local SearchableAlias = Section:AddSearchableDropdown({
+        Title = "Search alias",
+        Values = { alpha = "Alpha", beta = "Beta" },
+        Default = "alpha",
+    })
+    assert(SearchableAlias:GetValue() == "alpha", "AddSearchableDropdown alias failed")
 
     -- Groupbox and Tabbox reuse the same control builders.
     local Group = Section:AddGroupbox({ Title = "Advanced" })
