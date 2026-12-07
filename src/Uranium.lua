@@ -8876,17 +8876,29 @@ function Uranium:CreateWindow(config)
                     keyBtn.Text = "Press..."
                     local conn
                     conn = UserInputService.InputBegan:Connect(function(inp)
-                        local chosen = nil
+                        local chosen
+                        local accepted = false
                         if inp.UserInputType == Enum.UserInputType.Keyboard then
-                            chosen = (inp.KeyCode == Enum.KeyCode.Escape) and nil or inp.KeyCode
+                            if inp.KeyCode == Enum.KeyCode.Escape then
+                                chosen = nil
+                                accepted = true
+                            else
+                                chosen = inp.KeyCode
+                                accepted = true
+                            end
                         elseif inp.UserInputType == Enum.UserInputType.MouseButton2 or inp.UserInputType == Enum.UserInputType.MouseButton3 then
                             chosen = inp.UserInputType
+                            accepted = true
                         end
-                        if chosen ~= nil or inp.KeyCode == Enum.KeyCode.Escape then
+                        if accepted then
                             KeyObj:SetKey(chosen)
                             listening = false
                             conn:Disconnect()
-                            if changedCallback then task.spawn(changedCallback, key) end
+                            if changedCallback then
+                                task.spawn(function()
+                                    Uranium:SafeCallback("Keybind.Changed:" .. title, changedCallback, key)
+                                end)
+                            end
                         end
                     end)
                 end)
