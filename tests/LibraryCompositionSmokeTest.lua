@@ -138,6 +138,29 @@ local ok, failure = xpcall(function()
     Dropdown:SetValue("Balanced", true)
     assert(Dropdown:GetValue() == "Balanced", "Dropdown value update failed")
 
+    local MappedDropdown = Section:AddDropdown({
+        Title = "Mapped values",
+        Values = {
+            safe = "Safe mode",
+            fast = "Fast mode",
+        },
+        Default = "safe",
+        ValueImages = {
+            safe = "rbxassetid://123456",
+        },
+        DisabledValues = { "fast" },
+        FormatDisplayValue = function(value, option)
+            return option and option.Label and (option.Label .. " [" .. tostring(value) .. "]") or tostring(value)
+        end,
+    })
+    assert(MappedDropdown:GetValue() == "safe", "Mapped dropdown default should use the stable value")
+    assert(#MappedDropdown:GetActiveValues() == 1 and MappedDropdown:GetActiveValues()[1] == "safe", "Mapped dropdown active values failed")
+    assert(MappedDropdown:GetValueImage("safe") == "rbxassetid://123456", "Dropdown value image lookup failed")
+    MappedDropdown:SetValueImages({ fast = "rbxassetid://654321" })
+    assert(MappedDropdown:GetValueImage("fast") == "rbxassetid://654321", "Dropdown value image update failed")
+    MappedDropdown:AddValues({ balanced = "Balanced mode" })
+    assert(#MappedDropdown:GetActiveValues() == 2, "Mapped dropdown AddValues failed")
+
     local SearchDropdown = Section:AddDropdown({
         Title = "Searchable mode",
         Searchable = true,
