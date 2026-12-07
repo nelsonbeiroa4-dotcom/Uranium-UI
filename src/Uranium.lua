@@ -9727,7 +9727,7 @@ function Uranium:CreateWindow(config)
                             if self._Destroyed then return nil end
                             local result = capturedMethod(self, ...)
                             if result ~= nil then
-                                applyInheritedDisabled(result, self.Disabled == true)
+                                applyInheritedDisabled(result, isContainerDisabled(self))
                                 resizeHorizontalChildren()
                             end
                             return result
