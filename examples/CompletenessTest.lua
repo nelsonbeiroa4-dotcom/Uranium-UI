@@ -201,6 +201,26 @@ local ok, failure = xpcall(function()
         Callback = function() log("Nested stack button clicked", "Success") end,
     })
 
+    local DependencyMaster = LayoutSection:AddToggle({
+        Title = "Show dependency containers",
+        Description = "Controls the dependency boxes below",
+        Default = false,
+        Flag = "QA_ContainerMaster",
+    })
+
+    local DependencyBox = LayoutSection:AddDependencyBox({
+        Title = "Dependency box",
+        Description = "Appears when the master toggle is enabled",
+        Dependency = { Flag = "QA_ContainerMaster", Value = true },
+    })
+    DependencyBox:AddToggle({ Title = "Dependency box child", Default = true })
+
+    local DependencyGroupbox = LayoutSection:AddDependencyGroupbox({
+        Title = "Dependency groupbox alias",
+        Dependency = { Flag = "QA_ContainerMaster", Value = true },
+    })
+    DependencyGroupbox:AddLabel("This also follows the master toggle.")
+
     local DisabledCard = LayoutSection:AddCard({
         Title = "Disabled inheritance test",
         Description = "Its child should inherit the disabled state",
@@ -242,6 +262,7 @@ local ok, failure = xpcall(function()
     })
 
     local Blank = LayoutSection:AddBlank({ Height = 12 })
+    local SpacerAlias = LayoutSection:AddSpacer({ Height = 8 })
     LayoutSection:AddButton({
         Title = "Increase spacer height",
         Callback = function()
@@ -250,7 +271,7 @@ local ok, failure = xpcall(function()
         end,
     })
 
-    LayoutSection:AddEmptyState({
+    local EmptyState = LayoutSection:AddEmptyState({
         Title = "Empty-state preview",
         Description = "This is the placeholder shown when a script has no records to display.",
         Icon = "inbox",
@@ -350,6 +371,7 @@ local ok, failure = xpcall(function()
         },
         Default = "safe",
         DisabledValues = { "fast" },
+        ValueImages = { safe = "rbxassetid://123456" },
         FormatDisplayValue = function(value, option)
             return option and option.Label and (option.Label .. " [" .. tostring(value) .. "]") or tostring(value)
         end,
@@ -357,10 +379,14 @@ local ok, failure = xpcall(function()
     })
 
     MappedDropdown:AddValues({ turbo = "Turbo mode" })
+    MappedDropdown:AddValueImages({ turbo = "rbxassetid://654321" })
+    MappedDropdown:SetValueImages({ safe = "rbxassetid://123456" })
+    MappedDropdown:SetText("Mapped dropdown test")
     MappedDropdown:SetDisabledValues({ "fast" })
 
-    local SearchDropdown = Dropdown:AddSearchableDropdown({
+    local SearchDropdown = Dropdown:AddDropdown({
         Title = "Searchable multi-select",
+        Searchable = true,
         Values = {
             one = "First option",
             two = "Second option",
@@ -370,6 +396,7 @@ local ok, failure = xpcall(function()
         Default = { "one" },
         Multi = true,
         DisabledValues = { "four" },
+        ValueImages = { one = "rbxassetid://123456" },
         Flag = "QA_SearchDropdown",
     })
 
@@ -629,6 +656,15 @@ local ok, failure = xpcall(function()
                 lateChild:Destroy()
             end)
 
+            check("Dependency containers", function()
+                DependencyMaster:SetValue(true, true)
+                assert(DependencyBox:GetVisible() == true, "DependencyBox did not become visible")
+                assert(DependencyGroupbox:GetVisible() == true, "DependencyGroupbox did not become visible")
+                DependencyMaster:SetValue(false, true)
+                assert(DependencyBox:GetVisible() == false, "DependencyBox did not hide")
+                assert(DependencyGroupbox:GetVisible() == false, "DependencyGroupbox did not hide")
+            end)
+
             check("Initial and runtime visibility", function()
                 assert(InitiallyHidden:GetVisible() == false, "Visible=false was ignored")
                 InitiallyHidden:SetVisible(true)
@@ -679,12 +715,15 @@ local ok, failure = xpcall(function()
                 assert(Segmented:GetValue() == "High", "SegmentedControl value mismatch")
             end)
 
-            check("Dropdown option maps and updates", function()
+            check("Dropdown option maps, images and updates", function()
                 MappedDropdown:SetValue("balanced", true)
                 assert(MappedDropdown:GetValue() == "balanced", "mapped dropdown value mismatch")
                 assert(#MappedDropdown:GetActiveValues() == 3, "mapped dropdown active values mismatch")
+                assert(MappedDropdown:GetValueImage("safe") == "rbxassetid://123456", "value image lookup failed")
+                assert(MappedDropdown:GetValueImage("turbo") == "rbxassetid://654321", "added value image lookup failed")
                 SearchDropdown:SetDisabledValues({ "two", "four" })
                 assert(#SearchDropdown:GetActiveValues() == 2, "search dropdown disabled values mismatch")
+                assert(SearchDropdown:GetValue().one == true, "searchable dropdown selection mismatch")
             end)
 
             check("Slider runtime range and formatting methods", function()
@@ -734,6 +773,27 @@ local ok, failure = xpcall(function()
                 local entries = ResultsLog:GetEntries()
                 assert(#entries > 0, "Log did not retain entries")
                 assert(type(entries[#entries].Message) == "string", "Log entry is malformed")
+            end)
+
+            check("Empty state, spacer and common control methods", function()
+                EmptyState:SetTitle("Updated empty state")
+                EmptyState:SetDescription("The text can be changed at runtime.")
+                EmptyState:SetIcon("inbox")
+                SpacerAlias:SetHeight(18)
+                assert(SpacerAlias:GetHeight() == 18, "AddSpacer alias methods failed")
+                assert(VisibilityTarget:SetTitle("Updated visibility title"), "SetTitle failed")
+                assert(VisibilityTarget:SetDescription("Updated at runtime"), "SetDescription failed")
+                assert(VisibilityTarget:SetTooltip("QA tooltip"), "SetTooltip failed")
+            end)
+
+            check("Localization helpers", function()
+                local previousLocale = Uranium.Locale
+                Uranium:RegisterLocale("qa", { ready = "QA ready" })
+                assert(Uranium:SetLocale("qa"), "SetLocale failed")
+                assert(Uranium:T("ready") == "QA ready", "translation lookup failed")
+                assert(Uranium:SetLocale(previousLocale), "could not restore previous locale")
+                local valid, normalized = Uranium.Validation.Number("25", 0, 100)
+                assert(valid and normalized == 25, "validation number helper failed")
             end)
 
             check("Custom component registration and value", function()
