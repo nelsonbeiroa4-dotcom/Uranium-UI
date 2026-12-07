@@ -7249,6 +7249,12 @@ function Uranium:CreateWindow(config)
                     return string.sub(text, 1, maxLength)
                 end
 
+                -- Apply the same constraints to the initial value and visible TextBox
+                -- that are applied to later SetValue/user edits.
+                value = LimitInputText(value)
+                InputObj.Value = value
+                box.Text = value
+
                 function InputObj:SetValue(v, silent)
                     value = LimitInputText(v or "")
                     InputObj.Value = value
