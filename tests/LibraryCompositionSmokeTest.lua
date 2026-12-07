@@ -198,7 +198,7 @@ local ok, failure = xpcall(function()
             two = "Second option",
             three = "Third option",
         },
-        Default = "one",
+        Default = { "one" },
         Multi = true,
         DisabledValues = { "three" },
         ValueImages = { one = "rbxassetid://123456" },
