@@ -8910,6 +8910,8 @@ function Uranium:CreateWindow(config)
                 local title = cfg.Title or "Color"
                 local color = cfg.Default or Uranium.Theme.Accent
                 local callback = cfg.Callback
+                local allowTransparency = cfg.AllowTransparency == true or cfg.Transparency ~= nil
+                local transparency = math.clamp(tonumber(cfg.Transparency) or 0, 0, 1)
                 local h, s, v = Color3.toHSV(color)
                 local opened = false
 
@@ -8953,6 +8955,7 @@ function Uranium:CreateWindow(config)
 
                 local swatch = Create("Frame", {
                     BackgroundColor3 = color,
+                    BackgroundTransparency = transparency,
                     Position = UDim2.new(1, -44, 0.5, -10),
                     Size = UDim2.fromOffset(32, 20),
                     ZIndex = 10,
@@ -8964,7 +8967,7 @@ function Uranium:CreateWindow(config)
                 local pickerBody = Create("Frame", {
                     BackgroundTransparency = 1,
                     Position = UDim2.fromOffset(0, 38),
-                    Size = UDim2.new(1, 0, 0, 152),
+                    Size = UDim2.new(1, 0, 0, allowTransparency and 174 or 152),
                     Visible = false,
                     ZIndex = 9,
                     Parent = wrap,
@@ -9065,32 +9068,98 @@ function Uranium:CreateWindow(config)
                 AddCorner(hexBox, 6)
                 AddStroke(hexBox, Uranium.Theme.ElementStroke, 1)
 
-                local ColorObj = { Type = "ColorPicker", Value = color, _Connections = CreateConnectionManager() }
+                local ColorObj = {
+                    Type = "ColorPicker",
+                    Value = color,
+                    Transparency = transparency,
+                    _Connections = CreateConnectionManager(),
+                }
+
+                local alphaTrack, alphaFill, alphaThumb
+                if allowTransparency then
+                    alphaTrack = Create("TextButton", {
+                        Name = "TransparencyTrack",
+                        BackgroundColor3 = Uranium.Theme.InputBg,
+                        Position = UDim2.fromOffset(0, 154),
+                        Size = UDim2.new(1, 0, 0, 8),
+                        Text = "",
+                        AutoButtonColor = false,
+                        ZIndex = 10,
+                        Parent = pickerBody,
+                    })
+                    AddCorner(alphaTrack, 4)
+                    Uranium:_BindTheme(alphaTrack, "BackgroundColor3", "InputBg")
+                    alphaFill = Create("Frame", {
+                        BackgroundColor3 = color,
+                        Size = UDim2.new(1 - transparency, 0, 1, 0),
+                        ZIndex = 11,
+                        Parent = alphaTrack,
+                    })
+                    AddCorner(alphaFill, 4)
+                    alphaThumb = Create("Frame", {
+                        BackgroundColor3 = Uranium.Theme.TextPrimary,
+                        Position = UDim2.new(1 - transparency, -5, 0.5, -6),
+                        Size = UDim2.fromOffset(10, 12),
+                        ZIndex = 12,
+                        Parent = alphaTrack,
+                    })
+                    AddCorner(alphaThumb, 4)
+                    Uranium:_BindTheme(alphaThumb, "BackgroundColor3", "TextPrimary")
+                end
 
                 local function ApplyHSV(silent)
                     color = Color3.fromHSV(h, s, v)
                     ColorObj.Value = color
+                    ColorObj.Transparency = transparency
                     swatch.BackgroundColor3 = color
+                    swatch.BackgroundTransparency = transparency
+                    if alphaFill then alphaFill.BackgroundColor3 = color end
+                    if alphaFill then alphaFill.Size = UDim2.new(1 - transparency, 0, 1, 0) end
+                    if alphaThumb then alphaThumb.Position = UDim2.new(1 - transparency, -5, 0.5, -6) end
                     svBox.BackgroundColor3 = Color3.fromHSV(h, 1, 1)
                     svCursor.Position = UDim2.new(s, -5, 1 - v, -5)
                     hueCursor.Position = UDim2.new(h, -4, 0.5, -7)
                     hexBox.Text = ColorToHex(color)
                     if not silent and callback then
-                        task.spawn(function() Uranium:SafeCallback("Control", callback, color) end)
+                        task.spawn(function() Uranium:SafeCallback("Control", callback, color, transparency) end)
                     end
                 end
 
                 function ColorObj:SetValue(newColor, silent)
-                    if typeof(newColor) ~= "Color3" then return end
+                    if typeof(newColor) ~= "Color3" then return false end
                     h, s, v = Color3.toHSV(newColor)
                     ApplyHSV(silent)
+                    return true
                 end
 
                 function ColorObj:GetValue()
                     return color
                 end
 
-                local dragSV, dragHue = false, false
+                function ColorObj:SetTransparency(nextTransparency, silent)
+                    local nextValue = tonumber(nextTransparency)
+                    if not nextValue then return false end
+                    transparency = math.clamp(nextValue, 0, 1)
+                    ApplyHSV(silent)
+                    return true
+                end
+
+                function ColorObj:GetTransparency()
+                    return transparency
+                end
+
+                function ColorObj:SetValueRGB(newColor, nextTransparency, silent)
+                    if typeof(newColor) ~= "Color3" then return false end
+                    h, s, v = Color3.toHSV(newColor)
+                    if nextTransparency ~= nil then
+                        local nextValue = tonumber(nextTransparency)
+                        if nextValue then transparency = math.clamp(nextValue, 0, 1) end
+                    end
+                    ApplyHSV(silent)
+                    return true
+                end
+
+                local dragSV, dragHue, dragAlpha = false, false, false
 
                 svBox.InputBegan:Connect(function(inp)
                     if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
@@ -9108,6 +9177,16 @@ function Uranium:CreateWindow(config)
                         ApplyHSV()
                     end
                 end)
+                if alphaTrack then
+                    alphaTrack.InputBegan:Connect(function(inp)
+                        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                            dragAlpha = true
+                            local amount = math.clamp((inp.Position.X - alphaTrack.AbsolutePosition.X) / math.max(alphaTrack.AbsoluteSize.X, 1), 0, 1)
+                            transparency = 1 - amount
+                            ApplyHSV()
+                        end
+                    end)
+                end
 
                 ColorObj._Connections:Add(Track(UserInputService.InputChanged:Connect(function(inp)
                     if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
@@ -9118,6 +9197,10 @@ function Uranium:CreateWindow(config)
                         elseif dragHue then
                             h = math.clamp((inp.Position.X - hueBar.AbsolutePosition.X) / math.max(hueBar.AbsoluteSize.X, 1), 0, 1)
                             ApplyHSV()
+                        elseif dragAlpha and alphaTrack then
+                            local amount = math.clamp((inp.Position.X - alphaTrack.AbsolutePosition.X) / math.max(alphaTrack.AbsoluteSize.X, 1), 0, 1)
+                            transparency = 1 - amount
+                            ApplyHSV()
                         end
                     end
                 end)))
@@ -9126,6 +9209,7 @@ function Uranium:CreateWindow(config)
                     if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
                         dragSV = false
                         dragHue = false
+                        dragAlpha = false
                     end
                 end)))
 
