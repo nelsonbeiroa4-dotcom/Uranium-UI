@@ -74,7 +74,9 @@ Window:OnUnload(function() print("Window unloaded") end)
 |---|---|---|---|
 | `Title` | string | `"Uranium"` | Window title |
 | `Size` | UDim2 | `900 x 565` | Base window size |
+| `Position` | UDim2 | Center | Initial window position |
 | `ToggleKey` | Enum.KeyCode | RightControl | Visibility shortcut |
+| `AlwaysOnTop` | boolean | false | Place the ScreenGui above regular UI layers |
 | `UnlockMouse` | boolean | true | Allow mouse use while open |
 | `Debug` | boolean | false | Show additional callback error notifications |
 | `Responsive` | boolean | true | Enable viewport scaling and compact columns |
@@ -102,14 +104,35 @@ local OtherTab = Window:CreateTab({ Name = "Settings", Category = "System" })
 
 Sections support `Side = "Left"`, `"Right"`, or `"Full"`. When omitted, Uranium balances the two columns.
 
+A fresh `Window` contains the window shell only: it does not create a dashboard, tabs, sections, or controls. Scripts explicitly build every tab and component they need.
+
+Window layout can be controlled after creation:
+
+```lua
+Window:SetTitle("My script")
+Window:SetToggleKey(Enum.KeyCode.RightAlt)
+Window:SetSize(UDim2.fromOffset(860, 540))
+Window:SetPosition(UDim2.fromScale(0.5, 0.5))
+Window:SetSidebarWidth(232)
+Window:SetSidebarCollapsed(true) -- same as SetCompact(true)
+Window:SetAlwaysOnTop(true)
+```
+
+Tabs expose `SetTitle`, `SetIcon`, `SetOrder`, `GetOrder`, `SetVisible` and `Destroy`.
+
 ## Controls
 
 | Method | Main options | Returns |
 |---|---|---|
-| `AddToggle` | Title, Description, Default, Keybind, CountAsModule, Flag, Callback | Toggle control |
-| `AddSlider` | Title, Min, Max, Default, Rounding, Suffix, Flag, Callback | Slider control |
-| `AddDropdown` | Title, Values, Default, Multi, Flag, Callback | Dropdown control |
-| `AddSearchDropdown` | Title, Values, Default, Multi, MaxHeight, Flag, Callback | Search dropdown |
+| `AddToggle` / `AddCheckbox` | Title, Description, Default, Keybind, CountAsModule, Flag, Callback | Boolean control |
+| `AddSlider` | Title, Min, Max, Default, Rounding, Prefix, Suffix, FormatDisplayValue, AllowRightClickInput, Flag, Callback | Slider control |
+| `AddDropdown` | Title, Values, Default, Multi, Searchable, DisabledValues, ValueImages, FormatDisplayValue, Flag, Callback | Dropdown or search dropdown |
+| `AddKeyBox` | Title, Default, MaxLength, Validation, VerifyValue, Flag, Callback | Validated key/text entry |
+| `AddColorPicker` | Title, Default, Transparency, AllowTransparency, Flag, Callback | HSV picker with optional transparency |
+| `AddBadge` | Text, Variant, Color, Tooltip | Small status badge |
+| `AddEmptyState` | Title, Description, Icon | Empty-content placeholder |
+| `AddBlank` / `AddSpacer` | Height | Adjustable layout spacing |
+| `AddSearchDropdown` / `AddSearchableDropdown` | Title, Values, Default, Multi, MaxHeight, DisabledValues, ValueImages, FormatDisplayValue, Flag, Callback | Search dropdown |
 | `AddPlayerList` | Title, Flag and player-list options | Player-list control |
 | `AddButton` | Title, Icon, Style, Callback | TextButton instance |
 | `AddInput` | Title, Placeholder, Default, Numeric, Finished, Flag, Callback | Input control |
@@ -126,12 +149,18 @@ Sections support `Side = "Left"`, `"Right"`, or `"Full"`. When omitted, Uranium 
 | `AddLog` | Title, Height, MaxEntries, AutoScroll, OnEntry | Script text log |
 | `AddRichText` | Title, Content, RichText | Formatted script information |
 | `AddCustom` | Registered component name, config | Custom registered component |
-| `AddKeybind` | Title, Default, Mode, Flag, Callback, ChangedCallback | Keybind control |
+| `AddKeybind` | Title, Default, Mode, Flag, Callback, ChangedCallback | Keybind control (`Toggle`, `Hold`, `Always`, `Press`) |
 | `AddKeyPicker` | Same as AddKeybind | Keybind alias |
 | `AddColorPicker` | Title, Default, Flag, Callback | Color picker |
 | `AddProgress` | Title, Value, Max, Suffix, Color | Progress control |
 | `AddImage` | Title, Image, Size/Height, AspectRatio, CornerRadius, Callback, Tooltip | Image control |
 | `AddCollapsible` | Title, DefaultExpanded, Tooltip | Collapsible container |
+| `AddContainer` | Title, Description, Layout, Columns, Gap, Padding, Style, Dependency | Composable layout container |
+| `AddCard` | Title, Description, Icon, Gap | Card-style container |
+| `AddRow` | Gap | Horizontal container |
+| `AddGrid` | Columns, Gap, CellHeight | Grid container |
+| `AddStack` | Gap | Vertical container |
+| `AddDependencyBox` / `AddDependencyGroupbox` | Dependency, DependencyOptions | Conditional container |
 | `AddParagraph` | Title, Content | Paragraph control |
 | `AddLabel` | text | Label control |
 | `AddDivider` | no options | Divider instance |
@@ -164,7 +193,9 @@ connection:Disconnect()
 Control:OnDestroy(function() print("Control destroyed") end)
 ```
 
-The existing `AddButton` returns its Roblox TextButton instance; it is not a table-backed control and therefore does not expose the common lifecycle wrapper.
+The existing `AddButton` returns its Roblox TextButton instance; it is not a table-backed control and therefore does not expose the common lifecycle wrapper. Set `DoubleClick = true` to require a double-click; `DoubleClickTime` controls the click interval.
+
+All table-backed controls accept common `Visible` and `Disabled` initial options in addition to `SetVisible` and `SetDisabled`. Inputs accept `MaxLength`, `AllowEmpty`, `ClearTextOnFocus` and a custom `VerifyValue(value)` validator. Sliders expose `SetMin`, `SetMax`, `SetSuffix` and `SetPrefix`. Set `AllowRightClickInput = true` to let users right-click the value and enter an exact number. Color pickers expose `SetTransparency`, `GetTransparency` and `SetValueRGB(color, transparency, silent)`; the opacity track is shown only when `Transparency` or `AllowTransparency = true` is requested. Dropdowns expose `AddValues`, `SetDisabledValues`, `AddDisabledValues`, `GetActiveValues`, `SetValueImages`, `AddValueImages` and `GetValueImage`. Both standard and searchable dropdowns accept arrays, maps such as `Values = { safe = "Safe mode" }`, or option records such as `{ Value = "safe", Label = "Safe mode" }`. `FormatDisplayValue(value, option)` can customize labels, while `ValueImages = { safe = "rbxassetid://..." }` adds optional per-value icons.
 
 ### Collapsible content
 
@@ -252,6 +283,46 @@ Advanced:AddInput({ Title = "Identifier", Flag = "Identifier" })
 ```
 
 Groupbox and Tabbox are intended for organizing script options. They retain the same control callbacks, Flags, lifecycle methods, dependencies and tooltips.
+
+## Composable layout containers
+
+Containers are building blocks, not pre-populated panels. Create only the layout you need; every container can host the same control builders as a normal section, and containers can be nested.
+
+```lua
+local Tab = Window:CreateTab({ Name = "Movement", Icon = "move" })
+local Section = Tab:AddSection({ Title = "Movement", Side = "Full" })
+
+local Card = Section:AddCard({
+    Title = "Character",
+    Description = "Movement options",
+    Icon = "user",
+    Gap = 8,
+})
+
+Card:AddToggle({ Title = "Enabled", Flag = "MovementEnabled" })
+Card:AddSlider({ Title = "Speed", Min = 0, Max = 100, Default = 16 })
+
+local Row = Section:AddRow({ Gap = 8 })
+Row:AddButton({ Title = "Reset", Callback = function() end })
+Row:AddBadge({ Text = "Ready", Variant = "Success" })
+
+local Grid = Section:AddGrid({ Columns = 2, Gap = 10, CellHeight = 56 })
+Grid:AddToggle({ Title = "Option A" })
+Grid:AddDropdown({ Title = "Mode", Values = { "Safe", "Fast" } })
+
+local Advanced = Card:AddCollapsible({ Title = "Advanced", DefaultExpanded = false })
+Advanced:AddInput({ Title = "Custom value", MaxLength = 24 })
+```
+
+Supported layouts:
+
+- `AddContainer({ Layout = "Vertical" | "Horizontal" | "Grid" })`
+- `AddCard`, `AddStack`, `AddRow` and `AddGrid` are convenience builders.
+- `AddDependencyBox` and `AddDependencyGroupbox` are containers that accept the standard `Dependency` and `DependencyOptions` configuration.
+- Containers expose `SetColumns` and `SetSpacing` where applicable, plus the same lifecycle methods as other table-backed components.
+- Nested controls keep their normal Flags, state synchronization, callbacks, dependencies, tooltips, events, and cleanup. Destroying a container also destroys its child controls and unregisters their flags.
+
+`AddCheckbox` is an alias of `AddToggle` and intentionally retains Toggle serialization. `AddBlank({ Height = 16 })` and `AddSpacer(16)` add adjustable vertical space. All these blocks are opt-in; no container or control is inserted automatically.
 
 ## Data controls for scripts
 

@@ -1,0 +1,52 @@
+name: Luau syntax validation
+
+on:
+  push:
+    branches:
+      - "**"
+    paths:
+      - "src/**/*.lua"
+      - "examples/**/*.lua"
+      - "tests/**/*.lua"
+      - ".github/workflows/luau-validation.yml"
+  pull_request:
+    paths:
+      - "src/**/*.lua"
+      - "examples/**/*.lua"
+      - "tests/**/*.lua"
+      - ".github/workflows/luau-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    name: Compile all Luau sources
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Uranium
+        uses: actions/checkout@v4
+
+      - name: Checkout official Luau compiler
+        uses: actions/checkout@v4
+        with:
+          repository: luau-lang/luau
+          ref: master
+          path: .luau
+
+      - name: Configure Luau
+        run: cmake -S .luau -B .luau/build -DCMAKE_BUILD_TYPE=Release -DLUAU_BUILD_TESTS=OFF -DLUAU_BUILD_WEB=OFF
+
+      - name: Build Luau compiler
+        run: cmake --build .luau/build --config Release --target Luau.Compile.CLI -j2
+
+      - name: Compile project sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          compiler=".luau/build/luau-compile"
+          test -x "$compiler"
+          while IFS= read -r -d '' file; do
+            echo "Checking $file"
+            "$compiler" "$file" >/dev/null
+          done < <(find src examples tests -type f -name '*.lua' -print0 | sort -z)
