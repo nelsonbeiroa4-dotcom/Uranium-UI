@@ -109,7 +109,7 @@ local function CreateSignal(signalName)
                     end
                     return tostring(message)
                 end)
-
+                
                 if not ok then
                     warn("[Uranium] " .. self.Name .. " listener failed: " .. tostring(err))
                 end
